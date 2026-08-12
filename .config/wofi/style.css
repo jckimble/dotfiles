@@ -1,0 +1,32 @@
+window {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    /* Deep charcoal with 85% opacity (real world bleeds through softly) */
+    background-color: rgba(36, 40, 51, 0.85);
+    color: #eceff4;
+    border: 1px solid #81a1c1;
+    border-radius: 8px;
+    padding: 10px;
+}
+
+#input {
+    font-family: 'JetBrains Mono', monospace;
+    background-color: rgba(46, 52, 64, 0.9);
+    color: #d8dee9;
+    border: 1px solid #4c566a;
+    border-radius: 4px;
+    padding: 6px;
+    margin-bottom: 8px;
+}
+
+#entry {
+    padding: 5px;
+    border-radius: 4px;
+}
+
+/* Elegant glowing ice-blue selection highlight */
+#entry:selected {
+    background-color: #88c0d0;
+    color: #2e3440;
+}
+

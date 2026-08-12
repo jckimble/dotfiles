@@ -1,0 +1,29 @@
+[window]
+# Removes internal padding around text to maximize screen space
+padding = { x = 6, y = 6 }
+# Tells Weston to keep the background solid or match your theme
+opacity = 0.85
+decorations = "None"
+
+[font]
+normal = { family = "JetBrains Mono", style = "Regular" }
+bold = { family = "JetBrains Mono", style = "Bold" }
+size = 8.5
+
+[cursor]
+# Crisp block cursor that matches tmux editing styles
+style = "Block"
+
+[colors.primary]
+background = "#242833"
+foreground = "#eceff4"
+
+[colors.normal]
+black   = "#3b4252"
+red     = "#bf616a"
+green   = "#a3be8c"
+yellow  = "#ebcb8b"
+blue    = "#81a1c1"
+magenta = "#b48ead"
+cyan    = "#88c0d0"
+white   = "#e5e9f0"

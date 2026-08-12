@@ -13,7 +13,7 @@
   become: true
   ansible.builtin.apt:
     name:
-      - foot
+      - alacritty
       - wofi
     state: present
 
