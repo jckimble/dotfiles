@@ -1,0 +1,256 @@
+---
+- name: Require a regular desktop user and an x86-64 Arch system
+  ansible.builtin.assert:
+    that:
+      - ansible_user_uid | int != 0
+      - ansible_user_id is match('^[a-zA-Z_][a-zA-Z0-9_-]*$')
+      - ansible_architecture == 'x86_64'
+      - ansible_service_mgr == 'systemd'
+    fail_msg: Run yadm bootstrap as the intended desktop user, with existing sudo access.
+
+- name: Configure passwordless sudo for the bootstrapping user only
+  become: true
+  ansible.builtin.copy:
+    content: "{{ ansible_user_id }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/99-dotfiles-{{ ansible_user_id }}"
+    owner: root
+    group: root
+    mode: '0440'
+    validate: /usr/bin/visudo -cf %s
+
+- name: Validate the complete sudoers configuration
+  become: true
+  ansible.builtin.command: /usr/bin/visudo -c
+  changed_when: false
+
+- name: Bootstrap and refresh trust in the signed jckimble repository
+  become: true
+  ansible.builtin.script: ../files/pacman-repo.sh
+  register: arch_repo
+  changed_when: "'Updated pacman repository configuration' in arch_repo.stdout"
+
+- name: Define the lightweight Arch workstation packages
+  ansible.builtin.set_fact:
+    arch_rdp_packages:
+      - git
+      - zsh
+      - tmux
+      - vim
+      - curl
+      - wget
+      - yadm
+      - github-cli
+      - sudo
+      - dbus
+      - openssl
+      - xorg-server
+      - xorg-xinit
+      - openbox
+      - tint2
+      - fuse2
+      - xterm
+      - ttf-dejavu
+      - jckimble-keyring
+      - xrdp
+      - xorgxrdp
+      - visual-studio-code-bin
+      - google-chrome
+      - jagex-launcher
+
+- name: Check whether the requested packages are installed
+  ansible.builtin.command:
+    argv: "{{ ['pacman', '-Q'] + arch_rdp_packages }}"
+  register: arch_packages
+  changed_when: false
+  failed_when: arch_packages.rc not in [0, 1]
+
+- name: Install packages in a full Arch upgrade transaction
+  become: true
+  ansible.builtin.command:
+    argv: "{{ ['pacman', '-Syu', '--needed', '--noconfirm'] + arch_rdp_packages }}"
+  when: arch_packages.rc != 0 or (dotfiles_arch_upgrade | default(false) | bool)
+  environment:
+    LC_ALL: C
+  register: arch_install
+  changed_when: "'there is nothing to do' not in arch_install.stdout"
+
+- name: Normalize the repository again after package installation hooks
+  become: true
+  ansible.builtin.script: ../files/pacman-repo.sh
+  register: arch_repo_after_install
+  changed_when: "'Updated pacman repository configuration' in arch_repo_after_install.stdout"
+  when: arch_install is changed
+
+- name: Create the authorized RDP login group
+  become: true
+  ansible.builtin.group:
+    name: rdp-users
+    state: present
+
+- name: Configure the desktop user
+  become: true
+  ansible.builtin.user:
+    name: "{{ ansible_user_id }}"
+    groups: rdp-users
+    append: true
+    shell: /usr/bin/zsh
+
+- name: Keep the VM booting to a text console
+  become: true
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/multi-user.target
+    dest: /etc/systemd/system/default.target
+    state: link
+    force: true
+
+- name: Allow non-console Xorg sessions without setuid root
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/X11/Xwrapper.config
+    content: |
+      allowed_users=anybody
+      needs_root_rights=no
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Create desktop configuration directories
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - .config/openbox
+    - .config/tint2
+
+- name: Install the desktop configuration for the selected user
+  ansible.builtin.copy:
+    src: "../files/rdp/{{ item.src }}"
+    dest: "{{ ansible_env.HOME }}/{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: xinitrc, dest: .xinitrc, mode: '0755'}
+    - {src: openbox/autostart, dest: .config/openbox/autostart, mode: '0755'}
+    - {src: openbox/menu.xml, dest: .config/openbox/menu.xml, mode: '0644'}
+    - {src: openbox/rc.xml, dest: .config/openbox/rc.xml, mode: '0644'}
+
+- name: Locate VS Code's packaged desktop entry
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/share/applications/com.microsoft.VSCode.desktop
+    - /usr/share/applications/code.desktop
+  register: arch_vscode_desktop
+
+- name: Select the installed VS Code desktop entry
+  ansible.builtin.set_fact:
+    arch_vscode_launcher: "{{ (arch_vscode_desktop.results | selectattr('stat.exists') | map(attribute='item') | list | first) | default('') }}"
+
+- name: Require a valid VS Code launcher
+  ansible.builtin.assert:
+    that: arch_vscode_launcher | length > 0
+    fail_msg: The installed VS Code package did not provide a recognized desktop entry.
+
+- name: Configure the tint2 panel using the installed launcher
+  ansible.builtin.template:
+    src: ../files/rdp/tint2/tint2rc.j2
+    dest: "{{ ansible_env.HOME }}/.config/tint2/tint2rc"
+    mode: '0644'
+
+- name: Install the scoped RDP session startup script
+  become: true
+  ansible.builtin.copy:
+    src: ../files/rdp/startwm.sh
+    dest: /etc/xrdp/startwm-dotfiles.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Enforce one on-demand session and disconnected-session cleanup
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/xrdp/sesman.ini
+    regexp: "^\\s*[#;]?\\s*{{ item.key }}\\s*="
+    insertafter: "^\\[{{ item.section }}\\]$"
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - {section: Globals, key: EnableUserWindowManager, value: 'false'}
+    - {section: Globals, key: DefaultWindowManager, value: /etc/xrdp/startwm-dotfiles.sh}
+    - {section: Security, key: AllowRootLogin, value: 'false'}
+    - {section: Security, key: TerminalServerUsers, value: rdp-users}
+    - {section: Security, key: AlwaysGroupCheck, value: 'true'}
+    - {section: Sessions, key: MaxSessions, value: '1'}
+    - {section: Sessions, key: KillDisconnected, value: 'true'}
+    - {section: Sessions, key: DisconnectedTimeLimit, value: '3600'}
+  notify: Restart RDP services
+
+- name: Check if the host-specific RDP certificate needs renewal
+  become: true
+  ansible.builtin.command:
+    argv: [openssl, x509, -checkend, '2592000', -noout, -in, /etc/xrdp/dotfiles-rdp.crt]
+  register: rdp_cert
+  changed_when: false
+  failed_when: false
+
+- name: Check for the host-specific RDP private key
+  become: true
+  ansible.builtin.stat:
+    path: /etc/xrdp/dotfiles-rdp.key
+  register: rdp_key
+
+- name: Generate a unique TLS certificate on this machine
+  become: true
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:3072
+      - -sha256
+      - -nodes
+      - -days
+      - '825'
+      - -subj
+      - "/CN={{ ansible_hostname }}"
+      - -keyout
+      - /etc/xrdp/dotfiles-rdp.key
+      - -out
+      - /etc/xrdp/dotfiles-rdp.crt
+  when: rdp_cert.rc != 0 or not rdp_key.stat.exists
+  notify: Restart RDP services
+
+- name: Restrict private key access to the RDP service
+  become: true
+  ansible.builtin.file:
+    path: "/etc/xrdp/dotfiles-rdp.{{ item.ext }}"
+    owner: root
+    group: xrdp
+    mode: "{{ item.mode }}"
+  loop:
+    - {ext: key, mode: '0640'}
+    - {ext: crt, mode: '0644'}
+
+- name: Require encrypted RDP connections and default to Xorg
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/xrdp/xrdp.ini
+    regexp: "^\\s*[#;]?\\s*{{ item.key }}\\s*="
+    insertafter: '^\[Globals\]$'
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - {key: security_layer, value: tls}
+    - {key: certificate, value: /etc/xrdp/dotfiles-rdp.crt}
+    - {key: key_file, value: /etc/xrdp/dotfiles-rdp.key}
+    - {key: autorun, value: Xorg}
+  notify: Restart RDP services
+
+- name: Enable the RDP listener and session manager
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - xrdp-sesman.service
+    - xrdp.service

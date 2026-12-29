@@ -2,12 +2,32 @@
 - name: Configure workstation
   hosts: localhost
   connection: local
+  vars:
+    # The headless desktop is for Arch hosts, not the Arch Docker image.
+    dotfiles_arch_rdp: "{{ ansible_os_family == 'Archlinux' and ansible_service_mgr == 'systemd' and ansible_virtualization_type not in ['docker', 'podman', 'container', 'lxc', 'lxc-libvirt', 'systemd-nspawn', 'openvz'] }}"
 
   tasks:
-    - name: Load common tasks
+    - name: Load Debian common tasks
       ansible.builtin.import_tasks: tasks/common.yml
-    - name: Load avf tasks
+      when: ansible_os_family == 'Debian'
+    - name: Load AVF tasks
       ansible.builtin.import_tasks: tasks/avf.yml
       when:
+        - ansible_os_family == 'Debian'
         - "'android' in ansible_kernel | lower"
         - ansible_env.USER == "droid"
+    - name: Load Arch RDP tasks
+      ansible.builtin.import_tasks: tasks/arch-rdp.yml
+      when:
+        - ansible_os_family == 'Archlinux'
+        - dotfiles_arch_rdp | bool
+
+  handlers:
+    - name: Restart RDP services
+      become: true
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: restarted
+      loop:
+        - xrdp-sesman.service
+        - xrdp.service

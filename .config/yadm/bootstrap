@@ -2,7 +2,11 @@
 set -euo pipefail
 
 if [ -f ~/.config/ansible/site.yml ]; then
-  ansible-playbook ~/.config/ansible/site.yml
+  if [[ $(id -u) == 0 ]] || sudo -n true 2>/dev/null; then
+    ansible-playbook ~/.config/ansible/site.yml
+  else
+    ansible-playbook ~/.config/ansible/site.yml --ask-become-pass
+  fi
 fi
 
 if command -v vim >/dev/null 2>&1; then
