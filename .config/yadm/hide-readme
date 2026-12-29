@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Hide only the repository's README, never a user's unrelated home README.
+set -euo pipefail
+
+work=${YADM_HOOK_WORK:-$HOME}
+repo=${YADM_HOOK_REPO:-}
+if [[ -z "$repo" ]]; then
+    repo=$(cd "$work" && yadm rev-parse --absolute-git-dir)
+fi
+git_cmd=(git --git-dir="$repo" --work-tree="$work" -C "$work")
+tracked=$("${git_cmd[@]}" rev-parse --verify :README.md 2>/dev/null) || exit 0
+
+if [[ -e "$work/README.md" || -L "$work/README.md" ]]; then
+    # Do not remove symlinks, directories, or files with user modifications.
+    if [[ ! -f "$work/README.md" || -L "$work/README.md" ]]; then
+        exit 0
+    fi
+    actual=$("${git_cmd[@]}" hash-object -- "$work/README.md")
+    if [[ "$actual" != "$tracked" ]]; then
+        echo "Preserving existing README.md (not the tracked repository copy)."
+        exit 0
+    fi
+fi
+
+"${git_cmd[@]}" update-index --skip-worktree -- README.md
+rm -f -- "$work/README.md"

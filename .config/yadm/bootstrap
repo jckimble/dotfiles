@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# yadm can exec bootstrap without running post_clone.
+"$HOME/.config/yadm/hide-readme"
+
 if [ -f ~/.config/ansible/site.yml ]; then
   if [[ $(id -u) == 0 ]] || sudo -n true 2>/dev/null; then
     ansible-playbook ~/.config/ansible/site.yml
