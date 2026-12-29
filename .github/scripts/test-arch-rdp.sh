@@ -30,7 +30,7 @@ done
 docker exec "$name" systemctl is-active systemd-logind
 docker exec "$name" pacman-key --init
 docker exec "$name" pacman-key --populate archlinux
-docker exec "$name" pacman -Syu --noconfirm --needed ansible-core sudo curl openssl xorg-xrandr xdotool
+docker exec "$name" pacman -Syu --noconfirm --needed ansible-core sudo curl openssl diffutils xorg-xrandr xdotool
 docker exec "$name" useradd -m -U rdptest
 password=$(openssl rand -hex 16)
 printf 'rdptest:%s\n' "$password" | docker exec -i "$name" chpasswd

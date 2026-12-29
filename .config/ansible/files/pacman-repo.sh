@@ -35,7 +35,7 @@ awk '
   }
 ' /etc/pacman.conf > "$config"
 printf '\n[jckimble]\nSigLevel = Required DatabaseRequired\nServer = %s\n' "$server" >> "$config"
-if ! cmp -s /etc/pacman.conf "$config"; then
+if [[ $(sha256sum < /etc/pacman.conf) != $(sha256sum < "$config") ]]; then
     chmod --reference=/etc/pacman.conf "$config"
     chown --reference=/etc/pacman.conf "$config"
     mv "$config" /etc/pacman.conf
