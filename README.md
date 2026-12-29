@@ -62,7 +62,7 @@ This repository contains my personal dotfiles for an immutable workstation setup
 ## Cool repository features
 
 - `yadm`-managed dotfiles deployment with a bootstrap hook.
-- `yadm` hook support that hides `README.md` from the home directory after clone.
+- Bootstrap and yadm hooks hide the tracked `README.md` from the home directory after clone or pull, while preserving a different personal README.
 - Ansible automation for installing packages and configuring repos.
 - GitHub Actions coverage that validates `yadm` clone, README hiding, Ansible bootstrap, and devcontainer builds.
 - User-level `systemd` timers for repo sync and cleanup tasks.
@@ -86,7 +86,7 @@ After cloning, the bootstrap will execute Ansible and install the configured pac
 
 - The repo expects files and service definitions to be installed into the home directory via `yadm`.
 - If your environment uses Wayland, the `.zshrc` exports flags to help Chrome and VS Code run in a Wayland-compatible mode.
-- The `post_clone` hook rewrites `.config/weston.ini` for AVF-specific configuration and removes the repository copy of `README.md` from tracking.
+- The `post_clone` hook rewrites `.config/weston.ini` for AVF-specific configuration. Bootstrap and the clone/pull hooks hide the repository's `README.md` using Git's skip-worktree flag without deleting unrelated personal files.
 
 
 ## Headless Arch Linux RDP workstation
