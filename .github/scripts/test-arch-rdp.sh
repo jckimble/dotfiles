@@ -54,19 +54,25 @@ grep -Eq 'changed=0 .*failed=0' /tmp/dotfiles-rdp-repeat.log
 
 docker exec "$name" systemctl is-enabled xrdp xrdp-sesman
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
+docker exec "$name" pacman -Ql visual-studio-code-bin google-chrome jagex-launcher | grep -E "(/usr/share/applications/|/usr/bin/)"
+launchers_ok=1
 docker exec "$name" bash -c '
-  set -e
+  set -ex
   test "$(systemctl get-default)" = multi-user.target
   grep -A2 -Fx "[jckimble]" /etc/pacman.conf | grep -Fx "SigLevel = Required DatabaseRequired"
   pacman-conf --repo jckimble Server | grep -Fx "https://github.com/jckimble/pkgbuilds/releases/download/repository"
-  for app in code google-chrome jagex-launcher; do
-    test -f "/usr/share/applications/$app.desktop"
-  done
-  command -v google-chrome-stable
   ! pgrep -x Xorg
   ! pgrep -x openbox
   ! pgrep -x tint2
 '
+
+docker exec "$name" bash -c '
+  set -ex
+  for app in code google-chrome jagex-launcher; do
+    test -f "/usr/share/applications/$app.desktop"
+  done
+  command -v google-chrome-stable
+' || launchers_ok=0
 
 # Feed the RDP client a local disposable credential, not a production secret.
 client=$(command -v xfreerdp3 || command -v xfreerdp)
@@ -114,3 +120,4 @@ done
 docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm'
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 echo 'RDP session and GUI applications were torn down; listeners remain available.'
+test "$launchers_ok" = 1
