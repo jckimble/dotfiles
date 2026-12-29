@@ -1,0 +1,37 @@
+name: Arch RDP
+on:
+  pull_request:
+    paths:
+      - '.config/ansible/**'
+      - '.config/yadm/**'
+      - '.config/Dockerfile'
+      - '.zshrc'
+      - '.github/workflows/arch-rdp.yml'
+      - '.github/scripts/test-arch-rdp.sh'
+  push:
+    branches: [master]
+    paths:
+      - '.config/ansible/**'
+      - '.config/yadm/**'
+      - '.config/Dockerfile'
+      - '.zshrc'
+      - '.github/workflows/arch-rdp.yml'
+      - '.github/scripts/test-arch-rdp.sh'
+permissions:
+  contents: read
+jobs:
+  arch-rdp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test client
+        run: |
+          sudo apt-get update
+          if apt-cache show freerdp3-x11 >/dev/null 2>&1; then
+            sudo apt-get install -y freerdp3-x11 xvfb xauth
+          else
+            sudo apt-get install -y freerdp2-x11 xvfb xauth
+          fi
+      - name: Bootstrap Arch and verify the RDP lifecycle
+        run: bash .github/scripts/test-arch-rdp.sh

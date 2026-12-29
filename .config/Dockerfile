@@ -3,11 +3,11 @@ FROM archlinux:base
 ARG BUILD_DATE=unknown
 ENV BUILD_DATE=$BUILD_DATE
 
-RUN pacman -Sy --noconfirm --noprogressbar --needed python-pipx \
-  && pipx install pacrepo-cli \
-  && ~/.local/bin/pacrepo-cli add --siglevel "Never DatabaseNever" jckimble https://github.com/jckimble/pkgbuilds/releases/download/repository \
-  && pipx uninstall pacrepo-cli \
-  && pacman -Syu --noconfirm --noprogressbar --needed --ignore linux --ignore linux-firmware base base-devel vim git zsh tmux openssh sudo wget curl which ngrok kr-bin yay jckimble-keyring npm \
+COPY .config/ansible/files/pacman-repo.sh /tmp/pacman-repo.sh
+RUN pacman -Syu --noconfirm --noprogressbar --needed curl archlinux-keyring \
+  && bash /tmp/pacman-repo.sh \
+  && pacman -Syu --noconfirm --noprogressbar --needed --ignore linux --ignore linux-firmware base base-devel vim git zsh tmux openssh sudo wget curl which yay jckimble-keyring npm \
+  && rm -f /tmp/pacman-repo.sh \
   && rm -rf /var/cache/pacman/pkg/* /var/lib/pacman/sync/*
 
 ENV TINI_VERSION=v0.19.0

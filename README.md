@@ -87,3 +87,56 @@ After cloning, the bootstrap will execute Ansible and install the configured pac
 - The repo expects files and service definitions to be installed into the home directory via `yadm`.
 - If your environment uses Wayland, the `.zshrc` exports flags to help Chrome and VS Code run in a Wayland-compatible mode.
 - The `post_clone` hook rewrites `.config/weston.ini` for AVF-specific configuration and removes the repository copy of `README.md` from tracking.
+
+
+## Headless Arch Linux RDP workstation
+
+On an x86-64 Arch system with systemd (including a Proxmox KVM VM), the
+same bootstrap selects the Arch RDP configuration automatically instead of
+the Debian/AVF packages. It does not run this profile in Docker/LXC.
+Set `-e dotfiles_arch_rdp=false` when running the playbook to opt out.
+
+Start from a minimal Arch installation with a normal user, an existing
+password and sudo access. Run as that user, **not root**:
+
+```bash
+sudo pacman -Syu --needed sudo ansible-core yadm curl
+yadm clone https://github.com/jckimble/dotfiles.git --bootstrap
+```
+
+The first bootstrap may ask for your existing sudo password. Only the user
+running the Arch profile receives a validated `NOPASSWD: ALL` sudoers
+drop-in; RDP authentication still requires the user's regular password.
+The signed `[jckimble]` repository is bootstrapped by verifying its pinned
+full signing fingerprint, refreshing the public certificate and requiring
+both package and database signatures. It installs the keyring package and
+all desktop applications via pacman, without building AUR packages locally.
+
+The system boots into `multi-user.target` (plain console), with no display
+manager or automatic graphical login. Only the xrdp listener and session
+manager start at boot; the authorized `rdp-users` account starts Openbox
+and tint2 when connecting. Use Windows App with the VM's private IP, port
+3389, and a 1920×1080 desktop setting. RDP uses a machine-specific
+self-signed TLS certificate; verify it on the client before accepting.
+Keep port 3389 on a trusted LAN or private VPN, never exposed directly to
+the internet, especially because this account has passwordless sudo.
+
+Right-click the desktop (or press Super+Space) for Chrome, VS Code,
+Jagex Launcher, xterm and logout. The bottom panel pins the three GUI apps.
+The session uses X11 rather than the existing AVF Wayland flags, and
+applications are contained in a session-specific systemd user scope.
+Disconnecting for 60 seconds ends the session; logging out ends it
+immediately. Unsaved application state is intentionally discarded. Apps
+deliberately started in another systemd service or pre-existing tmux
+server are not part of the desktop scope.
+
+The playbook is repeatable. It performs a full Arch upgrade transaction
+when packages are missing (never a partial upgrade). For a deliberate
+full refresh of installed packages:
+
+```bash
+ansible-playbook ~/.config/ansible/site.yml -e dotfiles_arch_upgrade=true
+```
+
+Configuration changes to xrdp may restart its services and disconnect an
+active desktop. The display resolution is negotiated from the RDP client.

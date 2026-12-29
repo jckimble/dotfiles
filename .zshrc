@@ -36,9 +36,14 @@ function funny(){
 export TERM=screen-256color
 export EDITOR=vim
 
-# Force Chrome and VS Code to drop internal VM sandboxes globally
-export CHROMIUM_FLAGS="--no-sandbox --ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
-export ELECTRON_OZONE_PLATFORM_HINT=wayland
+# RDP is X11 and does not require the Wayland/VM sandbox workarounds.
+if [[ "${DOTFILES_RDP_SESSION:-}" == 1 ]]; then
+    export CHROMIUM_FLAGS="--ozone-platform=x11"
+    export ELECTRON_OZONE_PLATFORM_HINT=x11
+else
+    export CHROMIUM_FLAGS="--no-sandbox --ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
+    export ELECTRON_OZONE_PLATFORM_HINT=wayland
+fi
 
 
 if [ -d "$HOME/.local/bin" ]; then
@@ -54,5 +59,5 @@ if [ "${BUILD_DATE}" != "unknown" ] && [ "${BUILD_DATE}" != "" ]; then
 fi
 
 case $- in *i*)
-  if [ -z "$TMUX" ]; then exec tmux; fi;;
+  if [ -z "$TMUX" ] && [ "${DOTFILES_RDP_SESSION:-}" != 1 ]; then exec tmux; fi;;
 esac
