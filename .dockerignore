@@ -7,4 +7,5 @@
 .viminfo
 .zcompdump
 
-.config/ansible
+.config/ansible/**
+!.config/ansible/files/pacman-repo.sh
