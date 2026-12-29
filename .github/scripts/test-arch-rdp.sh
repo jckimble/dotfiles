@@ -75,6 +75,14 @@ docker exec "$name" bash -c '
   command -v google-chrome-stable
 '
 
+# Verify the production one-hour disconnect grace period, then shorten it
+# only inside this disposable CI container to exercise real session teardown.
+docker exec "$name" grep -Fx 'KillDisconnected=true' /etc/xrdp/sesman.ini
+docker exec "$name" grep -Fx 'DisconnectedTimeLimit=3600' /etc/xrdp/sesman.ini
+docker exec "$name" sed -i 's/^DisconnectedTimeLimit=3600$/DisconnectedTimeLimit=60/' /etc/xrdp/sesman.ini
+docker exec "$name" systemctl restart xrdp-sesman xrdp
+docker exec "$name" systemctl is-active xrdp-sesman xrdp
+
 # Feed the RDP client a local disposable credential, not a production secret.
 client=$(command -v xfreerdp3 || command -v xfreerdp)
 setsid xvfb-run -a -s '-screen 0 1920x1080x24' "$client" \

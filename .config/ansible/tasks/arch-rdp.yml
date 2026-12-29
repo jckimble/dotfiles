@@ -181,7 +181,7 @@
     - {section: Security, key: AlwaysGroupCheck, value: 'true'}
     - {section: Sessions, key: MaxSessions, value: '1'}
     - {section: Sessions, key: KillDisconnected, value: 'true'}
-    - {section: Sessions, key: DisconnectedTimeLimit, value: '60'}
+    - {section: Sessions, key: DisconnectedTimeLimit, value: '3600'}
   notify: Restart RDP services
 
 - name: Check if the host-specific RDP certificate needs renewal

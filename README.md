@@ -125,7 +125,7 @@ Right-click the desktop (or press Super+Space) for Chrome, VS Code,
 Jagex Launcher, xterm and logout. The bottom panel pins the three GUI apps, using VS Code’s installed desktop entry (current or legacy filename).
 The session uses X11 rather than the existing AVF Wayland flags, and
 applications are contained in a session-specific systemd user scope.
-Disconnecting for 60 seconds ends the session; logging out ends it
+Disconnecting for 60 minutes (3600 seconds) ends the session; logging out ends it
 immediately. Unsaved application state is intentionally discarded. Apps
 deliberately started in another systemd service or pre-existing tmux
 server are not part of the desktop scope.
