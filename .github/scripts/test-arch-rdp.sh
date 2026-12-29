@@ -47,7 +47,9 @@ docker exec "$name" "${playbook[@]}"
 docker exec "$name" rm /etc/sudoers.d/00-ci-bootstrap
 docker exec "$name" runuser -u rdptest -- sudo -k
 docker exec "$name" runuser -u rdptest -- sudo -n true
+docker exec "$name" cp /etc/pacman.conf /tmp/pacman-before-repeat.conf
 docker exec "$name" "${playbook[@]}" | tee /tmp/dotfiles-rdp-repeat.log
+docker exec "$name" diff -u /tmp/pacman-before-repeat.conf /etc/pacman.conf
 grep -Eq 'changed=0 .*failed=0' /tmp/dotfiles-rdp-repeat.log
 
 docker exec "$name" systemctl is-enabled xrdp xrdp-sesman
@@ -55,7 +57,8 @@ docker exec "$name" systemctl is-active xrdp xrdp-sesman
 docker exec "$name" bash -c '
   set -e
   test "$(systemctl get-default)" = multi-user.target
-  test "$(pacman-conf --repo jckimble SigLevel | xargs)" = "Required DatabaseRequired"
+  grep -A2 -Fx "[jckimble]" /etc/pacman.conf | grep -Fx "SigLevel = Required DatabaseRequired"
+  pacman-conf --repo jckimble Server | grep -Fx "https://github.com/jckimble/pkgbuilds/releases/download/repository"
   for app in code google-chrome jagex-launcher; do
     test -f "/usr/share/applications/$app.desktop"
   done
