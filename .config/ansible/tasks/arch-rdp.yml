@@ -133,7 +133,29 @@
     - {src: openbox/autostart, dest: .config/openbox/autostart, mode: '0755'}
     - {src: openbox/menu.xml, dest: .config/openbox/menu.xml, mode: '0644'}
     - {src: openbox/rc.xml, dest: .config/openbox/rc.xml, mode: '0644'}
-    - {src: tint2/tint2rc, dest: .config/tint2/tint2rc, mode: '0644'}
+
+- name: Locate VS Code's packaged desktop entry
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/share/applications/com.microsoft.VSCode.desktop
+    - /usr/share/applications/code.desktop
+  register: arch_vscode_desktop
+
+- name: Select the installed VS Code desktop entry
+  ansible.builtin.set_fact:
+    arch_vscode_launcher: "{{ (arch_vscode_desktop.results | selectattr('stat.exists') | map(attribute='item') | list | first) | default('') }}"
+
+- name: Require a valid VS Code launcher
+  ansible.builtin.assert:
+    that: arch_vscode_launcher | length > 0
+    fail_msg: The installed VS Code package did not provide a recognized desktop entry.
+
+- name: Configure the tint2 panel using the installed launcher
+  ansible.builtin.template:
+    src: ../files/rdp/tint2/tint2rc.j2
+    dest: "{{ ansible_env.HOME }}/.config/tint2/tint2rc"
+    mode: '0644'
 
 - name: Install the scoped RDP session startup script
   become: true

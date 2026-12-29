@@ -122,7 +122,7 @@ Keep port 3389 on a trusted LAN or private VPN, never exposed directly to
 the internet, especially because this account has passwordless sudo.
 
 Right-click the desktop (or press Super+Space) for Chrome, VS Code,
-Jagex Launcher, xterm and logout. The bottom panel pins the three GUI apps.
+Jagex Launcher, xterm and logout. The bottom panel pins the three GUI apps, using VS Code’s installed desktop entry (current or legacy filename).
 The session uses X11 rather than the existing AVF Wayland flags, and
 applications are contained in a session-specific systemd user scope.
 Disconnecting for 60 seconds ends the session; logging out ends it
