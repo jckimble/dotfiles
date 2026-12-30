@@ -136,20 +136,14 @@ enabled in both directions; enable audio and clipboard redirection in the
 RDP client. Mesa software rendering is selected when no render node exists.
 The GTK, Openbox and xterm desktop appearance is dark.
 
-On Proxmox, enable QEMU Guest Agent in the VM's Options menu (a full stop and
-start may be needed). The guest agent package is installed on KVM/QEMU
-guests only when Proxmox identification is available via firmware metadata
-or a local administrator marker. Generic QEMU identification alone is not
-sufficient. If the VM firmware does not advertise Proxmox, run once inside
-the confirmed Proxmox VM:
-
-```bash
-sudo touch /etc/dotfiles-proxmox
-```
-
-The next sync installs the agent; it starts when the host exposes its
-VirtIO channel. On an existing installation, the hourly dotfiles sync
-continues when logged out through systemd user lingering.
+The QEMU guest agent is automatically installed and enabled when Ansible
+reports a KVM/QEMU guest, including Proxmox. Other KVM/QEMU hypervisors can
+report the same facts; bare metal and other virtualization types are skipped.
+No marker file or guest-side setting is required. The agent starts when
+the host exposes its VirtIO channel. If the Proxmox VM's QEMU Guest Agent
+option is disabled, the guest cannot enable that host-side setting.
+On an existing installation, the hourly dotfiles sync continues when logged
+out through systemd user lingering.
 
 The playbook is repeatable and uses full signed Arch upgrades (never partial
 upgrades). A system timer retries a daily full upgrade during idle hours:

@@ -29,20 +29,11 @@
   register: arch_repo
   changed_when: "'Updated pacman repository configuration' in arch_repo.stdout"
 
-- name: Check for explicit Proxmox guest identification
-  ansible.builtin.stat:
-    path: /etc/dotfiles-proxmox
-  register: arch_proxmox_marker
-
-- name: Detect positively identified Proxmox KVM guests only
+- name: Detect QEMU or KVM virtual machine guests using Ansible facts
   ansible.builtin.set_fact:
-    arch_proxmox_guest: >-
-      {{ ansible_virtualization_type in ['kvm', 'qemu']
-         and (arch_proxmox_marker.stat.exists
-         or 'proxmox' in (ansible_system_vendor | default('') | lower)
-         or 'proxmox' in (ansible_product_name | default('') | lower)
-         or 'proxmox' in (ansible_bios_version | default('') | lower)
-         or ((ansible_bios_version | default('') | lower) is search('(^|[-_. ])pve([0-9]|[-_. ]|$)'))) }}
+    arch_qemu_guest: >-
+      {{ ansible_virtualization_role == 'guest'
+         and ansible_virtualization_type in ['kvm', 'qemu'] }}
 
 - name: Define the lightweight Arch workstation packages
   ansible.builtin.set_fact:
@@ -81,10 +72,10 @@
       - google-chrome
       - jagex-launcher
 
-- name: Include the QEMU guest agent on confirmed Proxmox guests
+- name: Include the QEMU guest agent on QEMU or KVM guests
   ansible.builtin.set_fact:
     arch_rdp_packages: "{{ arch_rdp_packages + ['qemu-guest-agent'] }}"
-  when: arch_proxmox_guest | bool
+  when: arch_qemu_guest | bool
 
 - name: Check whether the requested packages are installed
   ansible.builtin.command:
@@ -110,20 +101,20 @@
   changed_when: "'Updated pacman repository configuration' in arch_repo_after_install.stdout"
   when: arch_install is changed
 
-- name: Check for the Proxmox guest-agent communication channel
+- name: Check for the QEMU guest-agent communication channel
   ansible.builtin.stat:
     path: /dev/virtio-ports/org.qemu.guest_agent.0
     follow: true
   register: arch_guest_agent_port
-  when: arch_proxmox_guest | bool
+  when: arch_qemu_guest | bool
 
-- name: Enable the QEMU guest agent on confirmed Proxmox guests
+- name: Enable the QEMU guest agent on QEMU or KVM guests
   become: true
   ansible.builtin.systemd_service:
     name: qemu-guest-agent.service
     enabled: true
     state: "{{ 'started' if arch_guest_agent_port.stat.exists else omit }}"
-  when: arch_proxmox_guest | bool
+  when: arch_qemu_guest | bool
 
 - name: Create the authorized RDP login group
   become: true
