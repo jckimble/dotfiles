@@ -29,9 +29,9 @@ jobs:
         run: |
           sudo apt-get update
           if apt-cache show freerdp3-x11 >/dev/null 2>&1; then
-            sudo apt-get install -y freerdp3-x11 xvfb xauth
+            sudo apt-get install -y freerdp3-x11 xvfb xauth xclip
           else
-            sudo apt-get install -y freerdp2-x11 xvfb xauth
+            sudo apt-get install -y freerdp2-x11 xvfb xauth xclip
           fi
       - name: Bootstrap Arch and verify the RDP lifecycle
         run: bash .github/scripts/test-arch-rdp.sh

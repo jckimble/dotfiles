@@ -2,11 +2,13 @@
 set -euo pipefail
 name=dotfiles-rdp-ci
 client_pid=
+client_env=$(mktemp)
 cleanup() {
     if [[ -n "$client_pid" ]]; then
         kill -- "-$client_pid" 2>/dev/null || true
     fi
     docker rm -f "$name" >/dev/null 2>&1 || true
+    rm -f "$client_env"
 }
 diagnostics() {
     docker exec "$name" journalctl --no-pager -u xrdp -u xrdp-sesman -n 120 || true
@@ -30,7 +32,7 @@ done
 docker exec "$name" systemctl is-active systemd-logind
 docker exec "$name" pacman-key --init
 docker exec "$name" pacman-key --populate archlinux
-docker exec "$name" pacman -Syu --noconfirm --needed ansible-core sudo curl openssl diffutils xorg-xrandr xdotool
+docker exec "$name" pacman -Syu --noconfirm --needed ansible-core sudo curl openssl diffutils xorg-xrandr xdotool xclip
 docker exec "$name" useradd -m -U rdptest
 password=$(openssl rand -hex 16)
 printf 'rdptest:%s\n' "$password" | docker exec -i "$name" chpasswd
@@ -116,7 +118,7 @@ docker exec "$name" systemctl is-active xrdp-sesman xrdp
 
 # Feed the RDP client a local disposable credential, not a production secret.
 client=$(command -v xfreerdp3 || command -v xfreerdp)
-setsid xvfb-run -a -s '-screen 0 1920x1080x24' "$client" \
+setsid xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'printf "%s\n%s\n" "$DISPLAY" "$XAUTHORITY" > "$1"; shift; exec "$@"' bash "$client_env" "$client" \
     /v:127.0.0.1:13389 /u:rdptest "/p:$password" /size:1920x1080 \
     /cert:ignore /sec:tls /bpp:24 +clipboard /log-level:WARN &
 client_pid=$!
@@ -145,6 +147,37 @@ docker exec "$name" bash -c '
   test -S "$runtime/pulse/native"
   runuser -u rdptest -- env PIPEWIRE_RUNTIME_DIR="$runtime" pw-cli info 0
 '
+# Exercise the real clipboard channel in both directions using X11 selections.
+mapfile -t client_xenv < "$client_env"
+client_xclip() {
+    timeout 10s env DISPLAY="${client_xenv[0]}" XAUTHORITY="${client_xenv[1]}" xclip -selection clipboard "$@"
+}
+guest_xclip() {
+    docker exec -i "$name" bash -c '
+      pid=$(pgrep -u rdptest -x openbox)
+      display=$(tr "\000" "\n" < "/proc/$pid/environ" | sed -n "s/^DISPLAY=//p")
+      auth=$(tr "\000" "\n" < "/proc/$pid/environ" | sed -n "s/^XAUTHORITY=//p")
+      auth=${auth:-/home/rdptest/.Xauthority}
+      timeout 10s runuser -u rdptest -- env DISPLAY="$display" XAUTHORITY="$auth" xclip -selection clipboard "$@"
+    ' bash "$@"
+}
+printf '%s' 'dotfiles-client-to-guest' | client_xclip -i
+got=
+for _ in {1..10}; do
+    got=$(guest_xclip -o 2>/dev/null || true)
+    [[ "$got" == 'dotfiles-client-to-guest' ]] && break
+    sleep 1
+done
+test "$got" = 'dotfiles-client-to-guest'
+printf '%s' 'dotfiles-guest-to-client' | guest_xclip -i
+got=
+for _ in {1..10}; do
+    got=$(client_xclip -o 2>/dev/null || true)
+    [[ "$got" == 'dotfiles-guest-to-client' ]] && break
+    sleep 1
+done
+test "$got" = 'dotfiles-guest-to-client'
+echo 'RDP clipboard transfer verified in both directions.'
 # Maintenance must defer when a desktop session owns the lock.
 docker exec "$name" systemctl start dotfiles-arch-maintenance.service
 docker exec "$name" journalctl -u dotfiles-arch-maintenance.service --no-pager | grep "Desktop session active; defer upgrade"
