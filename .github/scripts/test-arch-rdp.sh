@@ -74,6 +74,32 @@ check_sync_timer() {
 check_sync_timer
 docker exec "$name" systemctl is-enabled xrdp xrdp-sesman dotfiles-arch-maintenance.timer
 docker exec "$name" systemctl is-active dotfiles-arch-maintenance.timer
+# The container engine must not consume daemon RAM before a client uses it.
+docker exec "$name" systemctl is-enabled docker.socket
+docker exec "$name" systemctl is-active docker.socket
+docker exec "$name" bash -c '! systemctl is-enabled --quiet docker.service && ! systemctl is-active --quiet docker.service'
+docker exec "$name" runuser -u rdptest -- id -nG | grep -w docker
+docker exec "$name" runuser -u rdptest -- docker compose version
+docker exec "$name" runuser -u rdptest -- docker buildx version
+
+# Verify the user can resolve URI handlers without needing a desktop login.
+docker exec "$name" runuser -u rdptest -- env XDG_CURRENT_DESKTOP=OPENBOX bash -c '
+  set -e
+  command -v xdg-open
+  for mime in x-scheme-handler/http x-scheme-handler/https text/html; do
+    test "$(xdg-mime query default "$mime")" = google-chrome.desktop
+  done
+  handler=$(xdg-mime query default x-scheme-handler/vscode)
+  [[ "$handler" =~ ^(com\.microsoft\.VSCode\.UrlHandler|code-url-handler)\.desktop$ ]]
+  test -f "/usr/share/applications/$handler"
+  grep -E "^Exec=.*--open-url" "/usr/share/applications/$handler"
+  while IFS= read -r mime; do
+    case "$mime" in
+      x-scheme-handler/http|x-scheme-handler/https) ;;
+      x-scheme-handler/*) test "$(xdg-mime query default "$mime")" = jagex-launcher.desktop ;;
+    esac
+  done < <(sed -n "s/^MimeType=//p" /usr/share/applications/jagex-launcher.desktop | tr ";" "\n")
+'
 docker exec "$name" bash -c '! pacman -Q qemu-guest-agent'
 docker exec "$name" grep -Fx "RestrictInboundClipboard=none" /etc/xrdp/sesman.ini
 docker exec "$name" grep -Fx "RestrictOutboundClipboard=none" /etc/xrdp/sesman.ini
@@ -227,3 +253,10 @@ docker exec "$name" "${playbook[@]}" -e ansible_virtualization_type=kvm -e ansib
 docker exec "$name" pacman -Q qemu-guest-agent
 docker exec "$name" systemctl is-enabled qemu-guest-agent.service
 echo 'RDP session and GUI/audio applications were torn down; listeners and sync timer remain available.'
+
+# Exercise actual socket activation as the desktop user. Use nested-Docker-safe
+# settings only in this disposable CI container, not in the installed profile.
+docker exec "$name" mkdir -p /etc/docker
+printf '%s\n' '{"storage-driver":"vfs","iptables":false,"ip6tables":false,"bridge":"none"}' | docker exec -i "$name" tee /etc/docker/daemon.json >/dev/null
+docker exec "$name" timeout 60s runuser -u rdptest -- docker version
+docker exec "$name" systemctl is-active docker.service
