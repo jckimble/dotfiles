@@ -54,6 +54,7 @@
       - xorg-xsetroot
       - xorg-xrdb
       - mesa
+      - mesa-utils
       - gtk3
       - pipewire
       - pipewire-pulse
@@ -209,6 +210,27 @@
   ansible.builtin.assert:
     that: arch_vscode_launcher | length > 0
     fail_msg: The installed VS Code package did not provide a recognized desktop entry.
+
+- name: Create the local desktop applications directory
+  become: true
+  ansible.builtin.file:
+    path: /usr/local/share/applications
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the Jagex gaming-mode launcher
+  become: true
+  ansible.builtin.copy:
+    src: "../files/rdp/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: jagex-gaming.sh, dest: /usr/local/bin/dotfiles-jagex-launcher, mode: '0755'}
+    - {src: jagex-gaming.desktop, dest: /usr/local/share/applications/dotfiles-jagex-launcher.desktop, mode: '0644'}
 
 - name: Configure the tint2 panel using the installed launcher
   ansible.builtin.template:

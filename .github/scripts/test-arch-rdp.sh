@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+bash .github/scripts/test-gaming-launcher.sh
 name=dotfiles-rdp-ci
 client_pid=
 client_env=$(mktemp)
@@ -94,7 +95,10 @@ docker exec "$name" bash -c '
   panel=/home/rdptest/.config/tint2/tint2rc
   grep -Eq "^launcher_item_app = /usr/share/applications/(com.microsoft.VSCode|code)\.desktop$" "$panel"
   grep -Fx "launcher_item_app = /usr/share/applications/google-chrome.desktop" "$panel"
-  grep -Fx "launcher_item_app = /usr/share/applications/jagex-launcher.desktop" "$panel"
+  grep -Fx "launcher_item_app = /usr/local/share/applications/dotfiles-jagex-launcher.desktop" "$panel"
+  grep -F "<command>/usr/local/bin/dotfiles-jagex-launcher</command>" /home/rdptest/.config/openbox/menu.xml
+  test -x /usr/local/bin/dotfiles-jagex-launcher
+  command -v glxinfo
   while IFS= read -r desktop; do
     test -f "$desktop"
     grep -m1 "^Exec=" "$desktop"
