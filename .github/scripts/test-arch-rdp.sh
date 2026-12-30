@@ -158,7 +158,11 @@ guest_xclip() {
       display=$(tr "\000" "\n" < "/proc/$pid/environ" | sed -n "s/^DISPLAY=//p")
       auth=$(tr "\000" "\n" < "/proc/$pid/environ" | sed -n "s/^XAUTHORITY=//p")
       auth=${auth:-/home/rdptest/.Xauthority}
-      timeout 10s runuser -u rdptest -- env DISPLAY="$display" XAUTHORITY="$auth" xclip -selection clipboard "$@"
+      if [[ "$1" == -i ]]; then
+        timeout 10s runuser -u rdptest -- env DISPLAY="$display" XAUTHORITY="$auth" xclip -selection clipboard "$@" >/dev/null 2>&1
+      else
+        timeout 10s runuser -u rdptest -- env DISPLAY="$display" XAUTHORITY="$auth" xclip -selection clipboard "$@"
+      fi
     ' bash "$@"
 }
 printf '%s' 'dotfiles-client-to-guest' | client_xclip -i
