@@ -136,6 +136,34 @@ enabled in both directions; enable audio and clipboard redirection in the
 RDP client. Mesa software rendering is selected when no render node exists.
 The GTK, Openbox and xterm desktop appearance is dark.
 
+### GPU acceleration (optional hardware, automatic guest configuration)
+
+On a Proxmox host with a GPU render node, select **VirGL GPU** as the VM's
+Display and CPU type `host`. Install host libraries `libgl1` and `libegl1`
+if required. No PCI passthrough or guest-side Ansible variables are needed.
+The guest detects real supported DRM render devices (including `virtio_gpu`),
+automatically selects `xorgxrdp-glamor` from the signed repository, gives the
+user render-group access and configures DRI3 and the DRM allow-list. Guests
+without a supported render device keep the standard `xorgxrdp` package and
+software rendering. After the first driver change, fully log out of RDP and
+reconnect to obtain the new Xorg configuration and group membership.
+
+Use `glxinfo -B` inside the RDP desktop (install `mesa-utils` if missing) to
+verify that the renderer is VirGL/Intel rather than LLVMpipe. Hardware
+acceleration depends on the actual host, guest, and Xorg driver; CI cannot
+validate physical GPU rendering. If the accelerated Xorg session fails,
+use the VM's Proxmox text console to recover:
+
+```bash
+sudo touch /etc/dotfiles-no-rdp-gpu
+ansible-playbook ~/.config/ansible/site.yml
+```
+
+Run Ansible as the original desktop user. Removing that recovery marker
+and rerunning the playbook restores automatic detection. Package switches
+are explicit conflict replacements after a full signed upgrade, rather
+than removing the working driver before a replacement is available.
+
 The QEMU guest agent is automatically installed and enabled when Ansible
 reports a KVM/QEMU guest, including Proxmox. Other KVM/QEMU hypervisors can
 report the same facts; bare metal and other virtualization types are skipped.

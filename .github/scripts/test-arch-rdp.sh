@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 name=dotfiles-rdp-ci
+bash .github/scripts/test-render-device.sh
 client_pid=
 client_env=$(mktemp)
 cleanup() {
@@ -75,6 +76,9 @@ check_sync_timer
 docker exec "$name" systemctl is-enabled xrdp xrdp-sesman dotfiles-arch-maintenance.timer
 docker exec "$name" systemctl is-active dotfiles-arch-maintenance.timer
 docker exec "$name" bash -c '! pacman -Q qemu-guest-agent'
+# Standard hosted CI has no supported GPU. Check the software fallback.
+docker exec "$name" bash -c 'test -z "$(/usr/local/bin/dotfiles-rdp-render-device)" && pacman -Q xorgxrdp && ! pacman -Q xorgxrdp-glamor'
+docker exec "$name" grep -F 'Option "DRI3" "0"' /etc/X11/xrdp/xorg.conf
 docker exec "$name" grep -Fx "RestrictInboundClipboard=none" /etc/xrdp/sesman.ini
 docker exec "$name" grep -Fx "RestrictOutboundClipboard=none" /etc/xrdp/sesman.ini
 docker exec "$name" grep -Fx "cliprdr=true" /etc/xrdp/xrdp.ini

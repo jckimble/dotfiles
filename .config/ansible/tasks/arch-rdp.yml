@@ -35,6 +35,33 @@
       {{ ansible_virtualization_role == 'guest'
          and ansible_virtualization_type in ['kvm', 'qemu'] }}
 
+- name: Install the automatic RDP render-device detector
+  become: true
+  ansible.builtin.copy:
+    src: ../files/rdp/detect-render-device.sh
+    dest: /usr/local/bin/dotfiles-rdp-render-device
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Detect supported GPU hardware, including VirtIO VirGL
+  become: true
+  ansible.builtin.command: /usr/local/bin/dotfiles-rdp-render-device
+  register: arch_rdp_gpu
+  changed_when: false
+
+- name: Select the mutually exclusive Xorg RDP driver package
+  ansible.builtin.set_fact:
+    arch_rdp_xorg_package: "{{ 'xorgxrdp-glamor' if arch_rdp_gpu.stdout | length > 0 else 'xorgxrdp' }}"
+    arch_rdp_other_xorg_package: "{{ 'xorgxrdp' if arch_rdp_gpu.stdout | length > 0 else 'xorgxrdp-glamor' }}"
+
+- name: Check for the alternate driver already installed
+  ansible.builtin.command:
+    argv: [pacman, -Q, "{{ arch_rdp_other_xorg_package }}"]
+  register: arch_rdp_other_xorg
+  changed_when: false
+  failed_when: arch_rdp_other_xorg.rc not in [0, 1]
+
 - name: Define the lightweight Arch workstation packages
   ansible.builtin.set_fact:
     arch_rdp_packages:
@@ -67,7 +94,7 @@
       - ttf-dejavu
       - jckimble-keyring
       - xrdp
-      - xorgxrdp
+      - "{{ arch_rdp_xorg_package }}"
       - visual-studio-code-bin
       - google-chrome
       - jagex-launcher
@@ -87,19 +114,31 @@
 - name: Install packages in a full Arch upgrade transaction
   become: true
   ansible.builtin.command:
-    argv: "{{ ['pacman', '-Syu', '--needed', '--noconfirm'] + arch_rdp_packages }}"
+    argv: "{{ ['pacman', '-Syu', '--needed', '--noconfirm'] + (arch_rdp_packages | difference([arch_rdp_xorg_package]) if arch_rdp_other_xorg.rc == 0 else arch_rdp_packages) }}"
   when: arch_packages.rc != 0 or (dotfiles_arch_upgrade | default(false) | bool)
   environment:
     LC_ALL: C
   register: arch_install
   changed_when: "'there is nothing to do' not in arch_install.stdout"
 
+# The full upgrade above must finish first. Restrict conflict approval to
+# the single explicit driver replacement, not an unrelated system upgrade.
+- name: Atomically switch between the mutually exclusive RDP driver packages
+  become: true
+  ansible.builtin.command:
+    argv: [pacman, -S, --needed, --noconfirm, --ask=4, "{{ arch_rdp_xorg_package }}"]
+  when: arch_rdp_other_xorg.rc == 0
+  register: arch_rdp_switch
+  environment:
+    LC_ALL: C
+  changed_when: "'there is nothing to do' not in arch_rdp_switch.stdout"
+
 - name: Normalize the repository again after package installation hooks
   become: true
   ansible.builtin.script: ../files/pacman-repo.sh
   register: arch_repo_after_install
   changed_when: "'Updated pacman repository configuration' in arch_repo_after_install.stdout"
-  when: arch_install is changed
+  when: arch_install is changed or arch_rdp_switch is changed
 
 - name: Check for the QEMU guest-agent communication channel
   ansible.builtin.stat:
@@ -129,6 +168,26 @@
     groups: rdp-users
     append: true
     shell: /usr/bin/zsh
+
+- name: Give the desktop user access to the GPU render node
+  become: true
+  ansible.builtin.user:
+    name: "{{ ansible_user_id }}"
+    groups: render
+    append: true
+  when: arch_rdp_gpu.stdout | length > 0
+
+- name: Configure Xorg DRI3 and the detected GPU without changing other options
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/X11/xrdp/xorg.conf
+    regexp: '^\s*#?\s*Option\s+"{{ item.key }}"\s+'
+    insertafter: '^\s*Driver\s+"xrdpdev"\s*$'
+    line: '    Option "{{ item.key }}" "{{ item.value }}"'
+  loop:
+    - {key: DRMDevice, value: "{{ arch_rdp_gpu.stdout | default('/dev/dri/renderD128', true) }}"}
+    - {key: DRI3, value: "{{ '1' if arch_rdp_gpu.stdout | length > 0 else '0' }}"}
+    - {key: DRMAllowList, value: 'amdgpu i915 xe msm radeon virtio_gpu'}
 
 - name: Keep the user service manager running without an interactive login
   become: true

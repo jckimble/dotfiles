@@ -9,8 +9,13 @@ export XDG_CURRENT_DESKTOP=OPENBOX
 export XDG_SESSION_DESKTOP=openbox
 export ELECTRON_OZONE_PLATFORM_HINT=x11
 export GTK_THEME=Adwaita:dark
-# No render node is available on the headless VM: preserve GL APIs using Mesa.
-if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
+# Only permit acceleration if the Glamor variant and a usable render device
+# are present. A plain Xorg session still has Mesa software GL available.
+render_device=$(/usr/local/bin/dotfiles-rdp-render-device)
+if [[ -n "$render_device" && -r "$render_device" && -w "$render_device" ]] &&
+    pacman -Q xorgxrdp-glamor >/dev/null 2>&1; then
+    unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
+else
     export LIBGL_ALWAYS_SOFTWARE=1
 fi
 unset WAYLAND_DISPLAY CHROMIUM_FLAGS
