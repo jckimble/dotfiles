@@ -1,6 +1,11 @@
 #!/bin/sh
 # A solid background requires no wallpaper file or background daemon.
 xsetroot -solid '#303743'
+xrdb -nocpp -merge <<'EOF'
+XTerm*background: #171b22
+XTerm*foreground: #e5e9f0
+XTerm*cursorColor: #e5e9f0
+EOF
 # Preserve launch errors for troubleshooting the panel and its applications.
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 mkdir -p "$state_dir"

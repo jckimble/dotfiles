@@ -114,7 +114,7 @@ all desktop applications via pacman, without building AUR packages locally.
 
 The system boots into `multi-user.target` (plain console), with no display
 manager or automatic graphical login. Only the xrdp listener and session
-manager start at boot; the authorized `rdp-users` account starts Openbox
+manager start at boot alongside small maintenance timers; the authorized `rdp-users` account starts Openbox
 and tint2 when connecting. Use Windows App with the VM's private IP, port
 3389, and a 1920×1080 desktop setting. RDP uses a machine-specific
 self-signed TLS certificate; verify it on the client before accepting.
@@ -130,9 +130,36 @@ immediately. Unsaved application state is intentionally discarded. Apps
 deliberately started in another systemd service or pre-existing tmux
 server are not part of the desktop scope.
 
-The playbook is repeatable. It performs a full Arch upgrade transaction
-when packages are missing (never a partial upgrade). For a deliberate
-full refresh of installed packages:
+Audio uses a private PipeWire/PulseAudio-compatible server and the XRDP
+audio module, all in the on-demand desktop scope. Clipboard is explicitly
+enabled in both directions; enable audio and clipboard redirection in the
+RDP client. Mesa software rendering is selected when no render node exists.
+The GTK, Openbox and xterm desktop appearance is dark.
+
+On Proxmox, enable QEMU Guest Agent in the VM's Options menu (a full stop and
+start may be needed). The guest agent package is installed on KVM/QEMU
+guests only when Proxmox identification is available via firmware metadata
+or a local administrator marker. Generic QEMU identification alone is not
+sufficient. If the VM firmware does not advertise Proxmox, run once inside
+the confirmed Proxmox VM:
+
+```bash
+sudo touch /etc/dotfiles-proxmox
+```
+
+The next sync installs the agent; it starts when the host exposes its
+VirtIO channel. On an existing installation, the hourly dotfiles sync
+continues when logged out through systemd user lingering.
+
+The playbook is repeatable and uses full signed Arch upgrades (never partial
+upgrades). A system timer retries a daily full upgrade during idle hours:
+it defers while a graphical session or interactive login exists, and never
+forces a package overwrite or reboots the machine. A login arriving during
+a transaction waits before starting desktop applications. Review failures
+with `journalctl -u dotfiles-arch-maintenance.service`. For a persistent
+opt-out, create `/etc/dotfiles-no-automatic-updates` as root and rerun
+Ansible. Arch updates can still require manual intervention; a reboot may
+be necessary after a kernel upgrade. For a deliberate full refresh:
 
 ```bash
 ansible-playbook ~/.config/ansible/site.yml -e dotfiles_arch_upgrade=true

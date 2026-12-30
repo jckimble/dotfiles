@@ -29,6 +29,21 @@
   register: arch_repo
   changed_when: "'Updated pacman repository configuration' in arch_repo.stdout"
 
+- name: Check for explicit Proxmox guest identification
+  ansible.builtin.stat:
+    path: /etc/dotfiles-proxmox
+  register: arch_proxmox_marker
+
+- name: Detect positively identified Proxmox KVM guests only
+  ansible.builtin.set_fact:
+    arch_proxmox_guest: >-
+      {{ ansible_virtualization_type in ['kvm', 'qemu']
+         and (arch_proxmox_marker.stat.exists
+         or 'proxmox' in (ansible_system_vendor | default('') | lower)
+         or 'proxmox' in (ansible_product_name | default('') | lower)
+         or 'proxmox' in (ansible_bios_version | default('') | lower)
+         or ((ansible_bios_version | default('') | lower) is search('(^|[-_. ])pve([0-9]|[-_. ]|$)'))) }}
+
 - name: Define the lightweight Arch workstation packages
   ansible.builtin.set_fact:
     arch_rdp_packages:
@@ -46,6 +61,14 @@
       - xorg-server
       - xorg-xinit
       - xorg-xsetroot
+      - xorg-xrdb
+      - mesa
+      - gtk3
+      - pipewire
+      - pipewire-pulse
+      - wireplumber
+      - libpulse
+      - pipewire-module-xrdp
       - openbox
       - tint2
       - fuse2
@@ -57,6 +80,11 @@
       - visual-studio-code-bin
       - google-chrome
       - jagex-launcher
+
+- name: Include the QEMU guest agent on confirmed Proxmox guests
+  ansible.builtin.set_fact:
+    arch_rdp_packages: "{{ arch_rdp_packages + ['qemu-guest-agent'] }}"
+  when: arch_proxmox_guest | bool
 
 - name: Check whether the requested packages are installed
   ansible.builtin.command:
@@ -81,6 +109,21 @@
   register: arch_repo_after_install
   changed_when: "'Updated pacman repository configuration' in arch_repo_after_install.stdout"
   when: arch_install is changed
+
+- name: Check for the Proxmox guest-agent communication channel
+  ansible.builtin.stat:
+    path: /dev/virtio-ports/org.qemu.guest_agent.0
+    follow: true
+  register: arch_guest_agent_port
+  when: arch_proxmox_guest | bool
+
+- name: Enable the QEMU guest agent on confirmed Proxmox guests
+  become: true
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent.service
+    enabled: true
+    state: "{{ 'started' if arch_guest_agent_port.stat.exists else omit }}"
+  when: arch_proxmox_guest | bool
 
 - name: Create the authorized RDP login group
   become: true
@@ -145,6 +188,7 @@
   loop:
     - .config/openbox
     - .config/tint2
+    - .config/autostart
 
 - name: Install the desktop configuration for the selected user
   ansible.builtin.copy:
@@ -156,6 +200,7 @@
     - {src: openbox/autostart, dest: .config/openbox/autostart, mode: '0755'}
     - {src: openbox/menu.xml, dest: .config/openbox/menu.xml, mode: '0644'}
     - {src: openbox/rc.xml, dest: .config/openbox/rc.xml, mode: '0644'}
+    - {src: pipewire-xrdp.desktop, dest: .config/autostart/pipewire-xrdp.desktop, mode: '0644'}
 
 - name: Locate VS Code's packaged desktop entry
   ansible.builtin.stat:
@@ -202,6 +247,8 @@
     - {section: Security, key: AllowRootLogin, value: 'false'}
     - {section: Security, key: TerminalServerUsers, value: rdp-users}
     - {section: Security, key: AlwaysGroupCheck, value: 'true'}
+    - {section: Security, key: RestrictInboundClipboard, value: 'none'}
+    - {section: Security, key: RestrictOutboundClipboard, value: 'none'}
     - {section: Sessions, key: MaxSessions, value: '1'}
     - {section: Sessions, key: KillDisconnected, value: 'true'}
     - {section: Sessions, key: DisconnectedTimeLimit, value: '3600'}
@@ -259,13 +306,16 @@
   ansible.builtin.lineinfile:
     path: /etc/xrdp/xrdp.ini
     regexp: "^\\s*[#;]?\\s*{{ item.key }}\\s*="
-    insertafter: '^\[Globals\]$'
+    insertafter: '^\[{{ item.section }}\]$'
     line: "{{ item.key }}={{ item.value }}"
   loop:
-    - {key: security_layer, value: tls}
-    - {key: certificate, value: /etc/xrdp/dotfiles-rdp.crt}
-    - {key: key_file, value: /etc/xrdp/dotfiles-rdp.key}
-    - {key: autorun, value: Xorg}
+    - {section: Globals, key: security_layer, value: tls}
+    - {section: Globals, key: certificate, value: /etc/xrdp/dotfiles-rdp.crt}
+    - {section: Globals, key: key_file, value: /etc/xrdp/dotfiles-rdp.key}
+    - {section: Globals, key: autorun, value: Xorg}
+    - {section: Globals, key: allow_channels, value: 'true'}
+    - {section: Channels, key: cliprdr, value: 'true'}
+    - {section: Channels, key: rdpsnd, value: 'true'}
   notify: Restart RDP services
 
 - name: Enable the RDP listener and session manager
@@ -277,3 +327,46 @@
   loop:
     - xrdp-sesman.service
     - xrdp.service
+
+- name: Install idle-only Arch update service and timer
+  become: true
+  ansible.builtin.copy:
+    src: "../files/rdp/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: arch-maintenance.sh, dest: /usr/local/bin/dotfiles-arch-maintenance, mode: '0755'}
+    - {src: dotfiles-arch-maintenance.service, dest: /etc/systemd/system/dotfiles-arch-maintenance.service, mode: '0644'}
+    - {src: dotfiles-arch-maintenance.timer, dest: /etc/systemd/system/dotfiles-arch-maintenance.timer, mode: '0644'}
+    - {src: dotfiles-arch-maintenance.conf, dest: /etc/tmpfiles.d/dotfiles-arch-maintenance.conf, mode: '0644'}
+
+- name: Create the shared session and maintenance lock
+  become: true
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/dotfiles-arch-maintenance.conf]
+    creates: /run/dotfiles-rdp-maintenance.lock
+
+- name: Check for persistent automatic upgrade opt-out
+  ansible.builtin.stat:
+    path: /etc/dotfiles-no-automatic-updates
+  register: arch_update_optout
+
+- name: Start idle-only Arch maintenance timer
+  become: true
+  ansible.builtin.systemd_service:
+    name: dotfiles-arch-maintenance.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not arch_update_optout.stat.exists and (dotfiles_arch_automatic_updates | default(true) | bool)
+
+- name: Disable Arch maintenance timer when opted out
+  become: true
+  ansible.builtin.systemd_service:
+    name: dotfiles-arch-maintenance.timer
+    daemon_reload: true
+    enabled: false
+    state: stopped
+  when: arch_update_optout.stat.exists or not (dotfiles_arch_automatic_updates | default(true) | bool)

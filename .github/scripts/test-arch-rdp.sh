@@ -10,7 +10,7 @@ cleanup() {
 }
 diagnostics() {
     docker exec "$name" journalctl --no-pager -u xrdp -u xrdp-sesman -n 120 || true
-    docker exec "$name" bash -c 'cat /home/rdptest/.xorgxrdp.*.log 2>/dev/null || true' || true
+    docker exec "$name" bash -c 'cat /home/rdptest/.xorgxrdp.*.log /home/rdptest/.local/state/dotfiles/rdp-audio.log 2>/dev/null || true' || true
 }
 trap cleanup EXIT
 trap diagnostics ERR
@@ -70,7 +70,13 @@ check_sync_timer() {
     '
 }
 check_sync_timer
-docker exec "$name" systemctl is-enabled xrdp xrdp-sesman
+docker exec "$name" systemctl is-enabled xrdp xrdp-sesman dotfiles-arch-maintenance.timer
+docker exec "$name" systemctl is-active dotfiles-arch-maintenance.timer
+docker exec "$name" bash -c '! pacman -Q qemu-guest-agent'
+docker exec "$name" grep -Fx "RestrictInboundClipboard=none" /etc/xrdp/sesman.ini
+docker exec "$name" grep -Fx "RestrictOutboundClipboard=none" /etc/xrdp/sesman.ini
+docker exec "$name" grep -Fx "cliprdr=true" /etc/xrdp/xrdp.ini
+docker exec "$name" grep -Fx "rdpsnd=true" /etc/xrdp/xrdp.ini
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 docker exec "$name" pacman -Ql visual-studio-code-bin google-chrome jagex-launcher | grep -E "(/usr/share/applications/|/usr/bin/)"
 docker exec "$name" bash -c '
@@ -112,7 +118,7 @@ docker exec "$name" systemctl is-active xrdp-sesman xrdp
 client=$(command -v xfreerdp3 || command -v xfreerdp)
 setsid xvfb-run -a -s '-screen 0 1920x1080x24' "$client" \
     /v:127.0.0.1:13389 /u:rdptest "/p:$password" /size:1920x1080 \
-    /cert:ignore /sec:tls /bpp:24 /log-level:WARN &
+    /cert:ignore /sec:tls /bpp:24 +clipboard /log-level:WARN &
 client_pid=$!
 for _ in {1..45}; do
     if docker exec "$name" pgrep -u rdptest -x tint2 >/dev/null 2>&1; then
@@ -123,6 +129,25 @@ done
 
 docker exec "$name" pgrep -u rdptest -x openbox
 docker exec "$name" pgrep -u rdptest -x tint2
+for _ in {1..20}; do
+    if docker exec "$name" pgrep -u rdptest -x pipewire-pulse >/dev/null; then break; fi
+    sleep 1
+done
+docker exec "$name" pgrep -u rdptest -x pipewire
+docker exec "$name" pgrep -u rdptest -x wireplumber
+docker exec "$name" pgrep -u rdptest -x pipewire-pulse
+docker exec "$name" test -x /usr/lib/pipewire-module-xrdp/load_pw_modules.sh
+docker exec "$name" bash -c '
+  set -e
+  pid=$(pgrep -u rdptest -x openbox)
+  runtime=$(tr "\\000" "\\n" < "/proc/$pid/environ" | sed -n "s/^PIPEWIRE_RUNTIME_DIR=//p")
+  test -S "$runtime/pipewire-0"
+  test -S "$runtime/pulse/native"
+  runuser -u rdptest -- env PIPEWIRE_RUNTIME_DIR="$runtime" pw-cli info 0
+'
+# Maintenance must defer when a desktop session owns the lock.
+docker exec "$name" systemctl start dotfiles-arch-maintenance.service
+docker exec "$name" journalctl -u dotfiles-arch-maintenance.service --no-pager | grep "Desktop session active; defer upgrade"
 # Use the actual DISPLAY/XAUTHORITY of the window manager. Open an xterm
 # using the configured shortcut, then ensure it vanishes with the scope.
 docker exec "$name" bash -c '
@@ -146,12 +171,17 @@ wait "$client_pid" || true
 client_pid=
 # xrdp checks disconnected sessions periodically; allow scheduling slack.
 for _ in {1..55}; do
-    if docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm'; then
+    if docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm && ! pgrep -u rdptest -x pipewire && ! pgrep -u rdptest -x pipewire-pulse && ! pgrep -u rdptest -x wireplumber'; then
         break
     fi
     sleep 2
 done
-docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm'
+docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm && ! pgrep -u rdptest -x pipewire && ! pgrep -u rdptest -x pipewire-pulse && ! pgrep -u rdptest -x wireplumber'
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 check_sync_timer
-echo 'RDP session and GUI applications were torn down; listeners and sync timer remain available.'
+# Simulate explicit Proxmox metadata only after the real non-Proxmox test.
+docker exec "$name" touch /etc/dotfiles-proxmox
+docker exec "$name" "${playbook[@]}" -e ansible_virtualization_type=kvm
+docker exec "$name" pacman -Q qemu-guest-agent
+docker exec "$name" systemctl is-enabled qemu-guest-agent.service
+echo 'RDP session and GUI/audio applications were torn down; listeners and sync timer remain available.'
