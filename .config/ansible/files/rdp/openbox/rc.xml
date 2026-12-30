@@ -2,7 +2,7 @@
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
   <desktops><number>1</number><firstdesk>1</firstdesk></desktops>
-  <theme><name>Clearlooks</name><titleLayout>NLIMC</titleLayout></theme>
+  <theme><name>Onyx-Citrus</name><titleLayout>NLIMC</titleLayout></theme>
   <keyboard>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>

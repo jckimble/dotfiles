@@ -8,6 +8,11 @@ export XDG_SESSION_TYPE=x11
 export XDG_CURRENT_DESKTOP=OPENBOX
 export XDG_SESSION_DESKTOP=openbox
 export ELECTRON_OZONE_PLATFORM_HINT=x11
+export GTK_THEME=Adwaita:dark
+# No render node is available on the headless VM: preserve GL APIs using Mesa.
+if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+fi
 unset WAYLAND_DISPLAY CHROMIUM_FLAGS
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
@@ -16,8 +21,19 @@ display="${DISPLAY#:}"
 display="${display%%.*}"
 [[ "$display" =~ ^[0-9]+$ ]]
 unit="dotfiles-rdp-$display.scope"
+# Let an already-running full package transaction finish before launching apps.
+exec 9</run/dotfiles-rdp-maintenance.lock
+flock -s 9
+# A private audio socket directory keeps the lingering user manager idle.
+export DOTFILES_RDP_AUDIO_DIR
+DOTFILES_RDP_AUDIO_DIR=$(mktemp -d "$XDG_RUNTIME_DIR/rdp-audio-$display.XXXXXX")
+export PIPEWIRE_RUNTIME_DIR="$DOTFILES_RDP_AUDIO_DIR"
+export PULSE_RUNTIME_PATH="$DOTFILES_RDP_AUDIO_DIR/pulse"
+export PULSE_SERVER="unix:$PULSE_RUNTIME_PATH/native"
+mkdir -m 700 "$PULSE_RUNTIME_PATH"
 cleanup() {
     systemctl --user stop "$unit" >/dev/null 2>&1 || true
+    rm -rf -- "$DOTFILES_RDP_AUDIO_DIR"
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT HUP

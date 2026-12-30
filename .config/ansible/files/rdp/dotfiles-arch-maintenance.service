@@ -1,0 +1,10 @@
+[Unit]
+Description=Full signed Arch package upgrade when workstation is idle
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/dotfiles-arch-maintenance
