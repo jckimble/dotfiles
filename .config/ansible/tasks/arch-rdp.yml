@@ -45,6 +45,7 @@
       - openssl
       - xorg-server
       - xorg-xinit
+      - xorg-xsetroot
       - openbox
       - tint2
       - fuse2
@@ -94,6 +95,28 @@
     groups: rdp-users
     append: true
     shell: /usr/bin/zsh
+
+- name: Keep the user service manager running without an interactive login
+  become: true
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ ansible_user_id }}"]
+    creates: "/var/lib/systemd/linger/{{ ansible_user_id }}"
+
+- name: Wait for the user systemd bus
+  ansible.builtin.wait_for:
+    path: "/run/user/{{ ansible_user_uid }}/bus"
+    timeout: 30
+
+- name: Enable hourly dotfiles synchronization even when logged out
+  ansible.builtin.systemd_service:
+    scope: user
+    daemon_reload: true
+    name: yadm-sync.timer
+    enabled: true
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_user_uid }}/bus"
 
 - name: Keep the VM booting to a text console
   become: true
