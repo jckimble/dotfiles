@@ -71,8 +71,15 @@ docker exec "$name" bash -c '
   grep -Fx "launcher_item_app = /usr/share/applications/jagex-launcher.desktop" "$panel"
   while IFS= read -r desktop; do
     test -f "$desktop"
+    grep -m1 "^Exec=" "$desktop"
+    executable=$(sed -n "s/^Exec=//p" "$desktop" | head -n1 | cut -d" " -f1)
+    test -n "$executable"
+    command -v "$executable"
   done < <(sed -n "s/^launcher_item_app = //p" "$panel")
   command -v google-chrome-stable
+  command -v xsetroot
+  grep -Fx "panel_size = 100% 56" "$panel"
+  grep -Fx "launcher_icon_size = 40" "$panel"
 '
 
 # Verify the production one-hour disconnect grace period, then shorten it

@@ -1,2 +1,7 @@
 #!/bin/sh
-tint2 &
+# A solid background requires no wallpaper file or background daemon.
+xsetroot -solid '#303743'
+# Preserve launch errors for troubleshooting the panel and its applications.
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+mkdir -p "$state_dir"
+tint2 > "$state_dir/tint2.log" 2>&1 &

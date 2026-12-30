@@ -45,6 +45,7 @@
       - openssl
       - xorg-server
       - xorg-xinit
+      - xorg-xsetroot
       - openbox
       - tint2
       - fuse2
