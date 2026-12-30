@@ -37,6 +37,9 @@ printf 'rdptest:%s\n' "$password" | docker exec -i "$name" chpasswd
 docker exec "$name" bash -c 'echo "rdptest ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/00-ci-bootstrap; chmod 0440 /etc/sudoers.d/00-ci-bootstrap'
 docker exec "$name" mkdir -p /home/rdptest/.config
 docker cp .config/ansible "$name:/home/rdptest/.config/ansible"
+docker exec "$name" mkdir -p /home/rdptest/.config/systemd/user
+docker cp .config/systemd/user/yadm-sync.timer "$name:/home/rdptest/.config/systemd/user/yadm-sync.timer"
+docker cp .config/systemd/user/yadm-sync.service "$name:/home/rdptest/.config/systemd/user/yadm-sync.service"
 docker cp .zshrc "$name:/home/rdptest/.zshrc"
 docker exec "$name" chown -R rdptest:rdptest /home/rdptest
 
@@ -52,6 +55,21 @@ docker exec "$name" "${playbook[@]}" | tee /tmp/dotfiles-rdp-repeat.log
 docker exec "$name" diff -u /tmp/pacman-before-repeat.conf /etc/pacman.conf
 grep -Eq 'changed=0 .*failed=0' /tmp/dotfiles-rdp-repeat.log
 
+# The synchronization timer must already run before the desktop user logs in.
+check_sync_timer() {
+    docker exec "$name" bash -c '
+      set -e
+      uid=$(id -u rdptest)
+      test "$(loginctl show-user rdptest -p Linger --value)" = yes
+      runuser -u rdptest -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        systemctl --user is-enabled yadm-sync.timer
+      runuser -u rdptest -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        systemctl --user is-active yadm-sync.timer
+    '
+}
+check_sync_timer
 docker exec "$name" systemctl is-enabled xrdp xrdp-sesman
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 docker exec "$name" pacman -Ql visual-studio-code-bin google-chrome jagex-launcher | grep -E "(/usr/share/applications/|/usr/bin/)"
@@ -135,4 +153,5 @@ for _ in {1..55}; do
 done
 docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm'
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
-echo 'RDP session and GUI applications were torn down; listeners remain available.'
+check_sync_timer
+echo 'RDP session and GUI applications were torn down; listeners and sync timer remain available.'
