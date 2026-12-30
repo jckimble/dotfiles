@@ -222,9 +222,8 @@ done
 docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox && ! pgrep -u rdptest -x tint2 && ! pgrep -u rdptest -x xterm && ! pgrep -u rdptest -x pipewire && ! pgrep -u rdptest -x pipewire-pulse && ! pgrep -u rdptest -x wireplumber'
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 check_sync_timer
-# Simulate explicit Proxmox metadata only after the real non-Proxmox test.
-docker exec "$name" touch /etc/dotfiles-proxmox
-docker exec "$name" "${playbook[@]}" -e ansible_virtualization_type=kvm
+# Simulate the Ansible facts of a KVM guest, without any local marker.
+docker exec "$name" "${playbook[@]}" -e ansible_virtualization_type=kvm -e ansible_virtualization_role=guest
 docker exec "$name" pacman -Q qemu-guest-agent
 docker exec "$name" systemctl is-enabled qemu-guest-agent.service
 echo 'RDP session and GUI/audio applications were torn down; listeners and sync timer remain available.'
