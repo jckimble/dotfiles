@@ -8,6 +8,7 @@ on:
       - '.zshrc'
       - '.github/workflows/arch-rdp.yml'
       - '.github/scripts/test-arch-rdp.sh'
+      - '.github/scripts/test-render-device.sh'
   push:
     branches: [master]
     paths:
@@ -17,6 +18,7 @@ on:
       - '.zshrc'
       - '.github/workflows/arch-rdp.yml'
       - '.github/scripts/test-arch-rdp.sh'
+      - '.github/scripts/test-render-device.sh'
 permissions:
   contents: read
 jobs:
