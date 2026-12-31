@@ -16,5 +16,15 @@ for node in "$dev_dir"/renderD*; do
             printf '%s\n' "$node"
             exit 0
             ;;
+        virtio-pci)
+            # DRM may link directly to the PCI transport instead of the
+            # virtio_gpu child. Only accept the VirtIO GPU PCI ID and class.
+            uevent="$sys_dir/$name/device/uevent"
+            if grep -Fxiq 'PCI_ID=1AF4:1050' "$uevent" 2>/dev/null &&
+                grep -Eq '^PCI_CLASS=0?30000$' "$uevent" 2>/dev/null; then
+                printf '%s\n' "$node"
+                exit 0
+            fi
+            ;;
     esac
 done
