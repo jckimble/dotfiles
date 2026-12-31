@@ -104,7 +104,7 @@ docker exec "$name" runuser -u rdptest -- env XDG_CURRENT_DESKTOP=OPENBOX bash -
 '
 docker exec "$name" bash -c '! pacman -Q qemu-guest-agent'
 # Standard hosted CI has no supported GPU. Check the software fallback.
-docker exec "$name" bash -c 'test -z "$(/usr/local/bin/dotfiles-rdp-render-device)" && pacman -Q xorgxrdp && ! pacman -Q xorgxrdp-glamor'
+docker exec "$name" bash -c 'test -z "$(/usr/local/bin/dotfiles-rdp-render-device)" && pacman -Qq | grep -Fx xorgxrdp && ! pacman -Qq | grep -Fx xorgxrdp-glamor'
 docker exec "$name" grep -F 'Option "DRI3" "0"' /etc/X11/xrdp/xorg.conf
 docker exec "$name" grep -Fx "RestrictInboundClipboard=none" /etc/xrdp/sesman.ini
 docker exec "$name" grep -Fx "RestrictOutboundClipboard=none" /etc/xrdp/sesman.ini

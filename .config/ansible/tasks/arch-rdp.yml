@@ -55,12 +55,14 @@
     arch_rdp_xorg_package: "{{ 'xorgxrdp-glamor' if arch_rdp_gpu.stdout | length > 0 else 'xorgxrdp' }}"
     arch_rdp_other_xorg_package: "{{ 'xorgxrdp' if arch_rdp_gpu.stdout | length > 0 else 'xorgxrdp-glamor' }}"
 
-- name: Check for the alternate driver already installed
-  ansible.builtin.command:
-    argv: [pacman, -Q, "{{ arch_rdp_other_xorg_package }}"]
-  register: arch_rdp_other_xorg
+- name: List installed package names without resolving virtual providers
+  ansible.builtin.command: pacman -Qq
+  register: arch_installed_packages
   changed_when: false
-  failed_when: arch_rdp_other_xorg.rc not in [0, 1]
+
+- name: Check whether the alternate driver is actually installed
+  ansible.builtin.set_fact:
+    arch_rdp_other_xorg_installed: "{{ arch_rdp_other_xorg_package in arch_installed_packages.stdout_lines }}"
 
 - name: Define the lightweight Arch workstation packages
   ansible.builtin.set_fact:
@@ -110,18 +112,11 @@
     arch_rdp_packages: "{{ arch_rdp_packages + ['qemu-guest-agent'] }}"
   when: arch_qemu_guest | bool
 
-- name: Check whether the requested packages are installed
-  ansible.builtin.command:
-    argv: "{{ ['pacman', '-Q'] + arch_rdp_packages }}"
-  register: arch_packages
-  changed_when: false
-  failed_when: arch_packages.rc not in [0, 1]
-
 - name: Install packages in a full Arch upgrade transaction
   become: true
   ansible.builtin.command:
-    argv: "{{ ['pacman', '-Syu', '--needed', '--noconfirm'] + (arch_rdp_packages | difference([arch_rdp_xorg_package]) if arch_rdp_other_xorg.rc == 0 else arch_rdp_packages) }}"
-  when: arch_packages.rc != 0 or (dotfiles_arch_upgrade | default(false) | bool)
+    argv: "{{ ['pacman', '-Syu', '--needed', '--noconfirm'] + (arch_rdp_packages | difference([arch_rdp_xorg_package]) if arch_rdp_other_xorg_installed | bool else arch_rdp_packages) }}"
+  when: (arch_rdp_packages | difference(arch_installed_packages.stdout_lines) | length > 0) or (dotfiles_arch_upgrade | default(false) | bool)
   environment:
     LC_ALL: C
   register: arch_install
@@ -133,7 +128,7 @@
   become: true
   ansible.builtin.command:
     argv: [pacman, -S, --needed, --noconfirm, --ask=4, "{{ arch_rdp_xorg_package }}"]
-  when: arch_rdp_other_xorg.rc == 0
+  when: arch_rdp_other_xorg_installed | bool
   register: arch_rdp_switch
   environment:
     LC_ALL: C
