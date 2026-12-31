@@ -28,7 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y yadm ansible
+      - run: sudo apt-get update && sudo apt-get install -y yadm ansible python3-json5
+      - name: Verify container installer and safe maintenance
+        run: |
+          bash .github/scripts/test-dotfiles.sh
+          bash .github/scripts/test-profiles.sh
       - name: Verify README hiding on clone and pull
         run: bash .github/scripts/test-yadm-readme.sh
       - run: yadm clone --bootstrap "$GITHUB_WORKSPACE"
@@ -55,6 +59,8 @@ jobs:
             sudo rm "/etc/apt/sources.list.d/$repo.sources"
           done
           ansible-playbook ~/.config/ansible/site.yml
+          grep -Fx 'URIs: https://download.docker.com/linux/ubuntu' /etc/apt/sources.list.d/docker.sources
+          grep -Fx "Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")" /etc/apt/sources.list.d/docker.sources
           for repo in github-cli vscode docker; do
             sudo test -s "/etc/apt/sources.list.d/$repo.sources"
             sudo test ! -e "/etc/apt/sources.list.d/$repo.list"
@@ -71,4 +77,6 @@ jobs:
           node-version: 'lts/*'
       - run: npm install -g @devcontainers/cli@latest
       - run: npx devcontainer up --remove-existing-container --dotfiles-repository file:///workspaces/dotfiles --workspace-folder .
+      - name: Verify lightweight dotfiles are installed
+        run: npx devcontainer exec --workspace-folder . bash -c 'test -f ~/.config/vimplug && test -f ~/.tmux.conf && test ! -e ~/.config/ansible && test ! -e ~/.config/systemd/user/yadm-sync.timer'
       - run: npx devcontainer exec --workspace-folder . vim '+PlugUpdate' '+PlugClean!' '+PlugUpdate' '+qall'

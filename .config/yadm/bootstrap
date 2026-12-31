@@ -4,13 +4,7 @@ set -euo pipefail
 # yadm can exec bootstrap without running post_clone.
 "$HOME/.config/yadm/hide-readme"
 
-if [ -f ~/.config/ansible/site.yml ]; then
-  if [[ $(id -u) == 0 ]] || sudo -n true 2>/dev/null; then
-    ansible-playbook ~/.config/ansible/site.yml
-  else
-    ansible-playbook ~/.config/ansible/site.yml --ask-become-pass
-  fi
-fi
+"${HOME}/.config/yadm/apply-system" --force
 
 if command -v vim >/dev/null 2>&1; then
   echo "Bootstraping Vim"

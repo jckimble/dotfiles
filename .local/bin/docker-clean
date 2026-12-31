@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-
-docker system prune -af --volumes
-docker builder prune -af
-
-docker container prune -f
-docker image prune -af
-docker network prune -f
+set -euo pipefail
+# Keep stopped containers, named/anonymous volumes, tagged images and recent cache.
+# Do not contact a remote engine through an active Docker context.
+[[ -z "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]] || exit 0
+[[ "$(docker context show)" == default ]] || exit 0
+docker image prune -f --filter until=168h
+docker builder prune -f --filter until=168h --keep-storage 2GB

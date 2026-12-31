@@ -2,13 +2,36 @@
 - name: Configure workstation
   hosts: localhost
   connection: local
+  vars:
+    dotfiles_container: >-
+      {{ (ansible_facts.env.CODESPACES | default('') | lower == 'true')
+         or (ansible_facts.virtualization_type | default('') in ['docker', 'podman', 'container', 'containerd'])
+         or ('docker' in (ansible_facts.virtualization_tech_guest | default([])))
+         or ('podman' in (ansible_facts.virtualization_tech_guest | default([]))) }}
+    dotfiles_avf: >-
+      {{ 'android' in (ansible_facts.kernel | lower)
+         and ansible_facts.user_id == 'droid' }}
   tasks:
-    - name: Load Debian common tasks
+    - name: Load Debian workstation tasks
       ansible.builtin.import_tasks: tasks/common.yml
-      when: ansible_facts.os_family == 'Debian'
+      when:
+        - ansible_facts.os_family == 'Debian'
+        - not (dotfiles_container | bool)
+    - name: Load Docker tasks on the Chromebook
+      ansible.builtin.import_tasks: tasks/docker.yml
+      when:
+        - ansible_facts.os_family == 'Debian'
+        - not (dotfiles_container | bool)
+        - not (dotfiles_avf | bool)
     - name: Load AVF tasks
       ansible.builtin.import_tasks: tasks/avf.yml
       when:
         - ansible_facts.os_family == 'Debian'
-        - "'android' in ansible_facts.kernel | lower"
-        - ansible_facts.env.USER == "droid"
+        - not (dotfiles_container | bool)
+        - dotfiles_avf | bool
+    - name: Load workstation maintenance tasks
+      ansible.builtin.import_tasks: tasks/maintenance.yml
+      when:
+        - ansible_facts.os_family == 'Debian'
+        - not (dotfiles_container | bool)
+        - ansible_facts.service_mgr == 'systemd'

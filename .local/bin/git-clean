@@ -1,16 +1,41 @@
 #!/usr/bin/env bash
-
-find "$HOME" -mindepth 1 -maxdepth 1 -type d | while read repo
-do
-	[[ "$(basename \"$repo\")" == .* ]] && continue
-
-	[[ -d "$repo/.git" ]] || continue
-
-	[[ -f "$repo/.keep" ]] && continue
-
-	[[ -z "$(git -C \"$repo\" status --porcelain)" ]] || continue
-
-	if [[ -z $(find "$repo" -mtime -7) ]]; then
-		rm -rf "$repo"
-	fi
-done
+set -euo pipefail
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+# Fail closed: keep repositories with local-only history or files, unusual refs,
+# additional worktrees/remotes, or an unreachable origin.
+while IFS= read -r -d '' repo; do
+    [[ "$(basename "$repo")" != .* && -d "$repo/.git" && ! -L "$repo/.git" && ! -e "$repo/.keep" ]] || continue
+    [[ -z "$(find "$repo" -mtime -7 -print -quit)" ]] || continue
+    status=$(git -C "$repo" status --porcelain --untracked-files=all --ignored=matching) || continue
+    [[ -z "$status" ]] || continue
+    [[ ! -e "$repo/.gitmodules" ]] || continue
+    [[ "$(git -C "$repo" remote)" == origin ]] || continue
+    worktrees=$(git -C "$repo" worktree list --porcelain) || continue
+    [[ "$(grep -c '^worktree ' <<< "$worktrees")" == 1 ]] || continue
+    git -C "$repo" symbolic-ref -q HEAD >/dev/null || continue
+    refs=$(git -C "$repo" for-each-ref --format='%(refname)' refs/tags refs/stash refs/notes refs/replace) || continue
+    [[ -z "$refs" ]] || continue
+    timeout 45s git -C "$repo" fetch --prune --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || continue
+    branches=$(git -C "$repo" for-each-ref --format='%(refname) %(upstream)' refs/heads) || continue
+    [[ -n "$branches" ]] || continue
+    safe=true
+    while read -r branch upstream; do
+        if [[ "$upstream" != refs/remotes/origin/* ]] || ! git -C "$repo" merge-base --is-ancestor "$branch" "$upstream"; then
+            safe=false
+            break
+        fi
+    done <<< "$branches"
+    [[ "$safe" == true ]] || continue
+    # Also protect any other commits not reachable through freshly fetched branches.
+    local_only=$(git -C "$repo" rev-list --all --not --remotes=origin --max-count=1) || continue
+    [[ -z "$local_only" ]] || continue
+    status=$(git -C "$repo" status --porcelain --untracked-files=all --ignored=matching) || continue
+    [[ -z "$status" ]] || continue
+    # Keep a recoverable quarantine rather than permanently deleting a working tree.
+    quarantine="$HOME/.local/state/dotfiles/git-quarantine"
+    mkdir -p "$quarantine"
+    target=$(mktemp -d "$quarantine/$(basename "$repo").XXXXXXXX")
+    mv -- "$repo" "$target/repository"
+    printf 'Archived inactive, fully pushed repository: %s -> %s\n' "$repo" "$target/repository"
+done < <(find "$HOME" -mindepth 1 -maxdepth 1 -type d -print0)

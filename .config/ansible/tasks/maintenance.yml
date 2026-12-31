@@ -1,0 +1,61 @@
+---
+- name: Check for the workstation user systemd bus
+  ansible.builtin.stat:
+    path: "/run/user/{{ ansible_facts.user_uid }}/bus"
+  register: dotfiles_user_bus
+
+- name: Manage user timers when the systemd user bus is available
+  when: dotfiles_user_bus.stat.exists
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
+  block:
+    - name: Reload user systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+    - name: Enable synchronization and Git cleanup timers
+      ansible.builtin.systemd_service:
+        scope: user
+        enabled: true
+        state: started
+        name: "{{ item }}"
+      loop:
+        - yadm-sync.timer
+        - git-clean.timer
+    - name: Enable conservative Docker cleanup on the Chromebook
+      ansible.builtin.systemd_service:
+        scope: user
+        name: docker-clean.timer
+        enabled: true
+        state: started
+      when: not (dotfiles_avf | bool)
+    - name: Disable legacy Docker cleanup on AVF
+      ansible.builtin.systemd_service:
+        scope: user
+        name: docker-clean.timer
+        enabled: false
+        state: stopped
+      when: dotfiles_avf | bool
+
+- name: Configure apt periodic updates
+  become: true
+  ansible.builtin.template:
+    src: ../templates/20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+- name: Configure unattended upgrades
+  become: true
+  ansible.builtin.template:
+    src: ../templates/52unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades
+    mode: "0644"
+- name: Enable apt timers
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer

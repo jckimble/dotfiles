@@ -3,4 +3,8 @@ Description=Update yadm repository
 
 [Service]
 Type=oneshot
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=GCM_INTERACTIVE=never
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
+TimeoutStartSec=20min
 ExecStart=/usr/bin/yadm pull --rebase

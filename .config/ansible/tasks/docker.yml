@@ -1,0 +1,36 @@
+---
+- name: Determine the native Debian package architecture
+  ansible.builtin.command: dpkg --print-architecture
+  register: docker_arch
+  changed_when: false
+
+- name: Require a supported Docker repository distribution
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution in ['Debian', 'Ubuntu']
+      - ansible_facts.distribution_release is match('^[a-z][a-z0-9-]+$')
+    fail_msg: Docker provisioning requires a supported Debian or Ubuntu release.
+
+- name: Configure Docker for the installed distribution and release
+  ansible.builtin.include_tasks: package.yml
+  vars:
+    repo_name: docker
+    repo_key_url: "https://download.docker.com/linux/{{ ansible_facts.distribution | lower }}/gpg"
+    repo_key_name: docker.asc
+    repo_arch: "{{ docker_arch.stdout }}"
+    repo_url: "https://download.docker.com/linux/{{ ansible_facts.distribution | lower }}"
+    repo_distribution: "{{ ansible_facts.distribution_release }}"
+    repo_component: stable
+    packages:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+
+- name: Add current user to docker group
+  become: true
+  ansible.builtin.user:
+    name: "{{ ansible_facts.user_id }}"
+    groups: docker
+    append: true

@@ -13,8 +13,8 @@ Plug 'spf13/vim-autoclose'
 Plug 'myusuf3/numbers.vim'
 Plug 'christophermca/meta5'
 
-if plugInstalled == 1
-	:PlugInstall
-endif
-
 call plug#end()
+
+if plugInstalled == 1
+    PlugInstall --sync
+endif
