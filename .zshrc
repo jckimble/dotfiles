@@ -36,14 +36,8 @@ function funny(){
 export TERM=screen-256color
 export EDITOR=vim
 
-# RDP is X11 and does not require the Wayland/VM sandbox workarounds.
-if [[ "${DOTFILES_RDP_SESSION:-}" == 1 ]]; then
-    export CHROMIUM_FLAGS="--ozone-platform=x11"
-    export ELECTRON_OZONE_PLATFORM_HINT=x11
-else
-    export CHROMIUM_FLAGS="--no-sandbox --ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
-    export ELECTRON_OZONE_PLATFORM_HINT=wayland
-fi
+export CHROMIUM_FLAGS="--no-sandbox --ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
 
 
 if [ -d "$HOME/.local/bin" ]; then
@@ -54,10 +48,6 @@ if [ -f "$HOME/.env" ]; then
 	. $HOME/.env
 fi
 
-if [ "${BUILD_DATE}" != "unknown" ] && [ "${BUILD_DATE}" != "" ]; then
-	echo "Container Built ${BUILD_DATE} At ${BUILD_TIME}"
-fi
-
 case $- in *i*)
-  if [ -z "$TMUX" ] && [ "${DOTFILES_RDP_SESSION:-}" != 1 ]; then exec tmux; fi;;
+  if [ -z "$TMUX" ]; then exec tmux; fi;;
 esac
