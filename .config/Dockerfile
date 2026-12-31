@@ -3,7 +3,7 @@ FROM archlinux:base
 ARG BUILD_DATE=unknown
 ENV BUILD_DATE=$BUILD_DATE
 
-COPY .config/ansible/files/pacman-repo.sh /tmp/pacman-repo.sh
+COPY .config/docker/pacman-repo.sh /tmp/pacman-repo.sh
 RUN pacman -Syu --noconfirm --noprogressbar --needed curl archlinux-keyring \
   && bash /tmp/pacman-repo.sh \
   && pacman -Syu --noconfirm --noprogressbar --needed --ignore linux --ignore linux-firmware base base-devel vim git zsh tmux openssh sudo wget curl which yay jckimble-keyring npm \
