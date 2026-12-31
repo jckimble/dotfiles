@@ -21,6 +21,7 @@ trap diagnostics ERR
 
 # Disposable, privileged test container runs real systemd and PAM/logind.
 docker run -d --name "$name" --privileged --cgroupns=host \
+    -e ANSIBLE_INJECT_FACT_VARS=false \
     --tmpfs /run --tmpfs /run/lock \
     -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
     -p 127.0.0.1:13389:3389 archlinux:base /sbin/init
@@ -257,7 +258,18 @@ docker exec "$name" bash -c '! pgrep -x Xorg && ! pgrep -u rdptest -x openbox &&
 docker exec "$name" systemctl is-active xrdp xrdp-sesman
 check_sync_timer
 # Simulate the Ansible facts of a KVM guest, without any local marker.
-docker exec "$name" "${playbook[@]}" -e ansible_virtualization_type=kvm -e ansible_virtualization_role=guest
+docker exec -i "$name" tee /home/rdptest/.config/ansible/ci-kvm.yml >/dev/null <<'YAML'
+---
+- name: Simulate KVM guest facts while preserving the other gathered facts
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Override only virtualization facts for the test
+      ansible.builtin.set_fact:
+        ansible_facts: "{{ ansible_facts | combine({'virtualization_type': 'kvm', 'virtualization_role': 'guest'}) }}"
+- ansible.builtin.import_playbook: site.yml
+YAML
+docker exec "$name" runuser -u rdptest -- ansible-playbook /home/rdptest/.config/ansible/ci-kvm.yml -e dotfiles_arch_rdp=true
 docker exec "$name" pacman -Q qemu-guest-agent
 docker exec "$name" systemctl is-enabled qemu-guest-agent.service
 echo 'RDP session and GUI/audio applications were torn down; listeners and sync timer remain available.'
