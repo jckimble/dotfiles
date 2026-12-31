@@ -53,6 +53,11 @@
       - xorg-xinit
       - xorg-xsetroot
       - xorg-xrdb
+      - xdg-utils
+      - perl-file-mimeinfo
+      - docker
+      - docker-compose
+      - docker-buildx
       - mesa
       - mesa-utils
       - gtk3
@@ -127,9 +132,24 @@
   become: true
   ansible.builtin.user:
     name: "{{ ansible_user_id }}"
-    groups: rdp-users
+    groups:
+      - rdp-users
+      - docker
     append: true
     shell: /usr/bin/zsh
+
+- name: Keep Docker from starting automatically at boot
+  become: true
+  ansible.builtin.systemd_service:
+    name: docker.service
+    enabled: false
+
+- name: Start Docker on first use through its local socket
+  become: true
+  ansible.builtin.systemd_service:
+    name: docker.socket
+    enabled: true
+    state: started
 
 - name: Keep the user service manager running without an interactive login
   become: true
@@ -210,6 +230,13 @@
   ansible.builtin.assert:
     that: arch_vscode_launcher | length > 0
     fail_msg: The installed VS Code package did not provide a recognized desktop entry.
+
+- name: Register browser and application URL handlers for the desktop user
+  ansible.builtin.script: ../files/rdp/register-uri-handlers.sh
+  environment:
+    XDG_CURRENT_DESKTOP: OPENBOX
+  register: arch_uri_handlers
+  changed_when: "'Updated URI handler:' in arch_uri_handlers.stdout"
 
 - name: Create the local desktop applications directory
   become: true

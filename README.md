@@ -152,6 +152,20 @@ enabled in both directions; enable audio and clipboard redirection in the
 RDP client. Mesa software rendering is selected when no render node exists.
 The GTK, Openbox and xterm desktop appearance is dark.
 
+Chrome is the default HTTP/HTTPS and HTML handler, with VS Code registered
+for `vscode://` links and the Jagex launcher for any custom schemes it
+advertises. The `xdg-open` utility works inside the minimal desktop.
+
+Docker, Docker Compose and Buildx are installed for VS Code Dev Containers.
+The Docker socket is enabled, but the engine starts only when first used.
+The configured user is added to the `docker` group (root-equivalent access,
+consistent with the existing passwordless sudo policy). Log out fully and
+reconnect after the first installation to pick up the new group membership.
+Docker and its containers can remain running after the RDP session ends;
+stop the engine manually when not needed if you want to reclaim its RAM.
+The aggressive Docker cleanup timer used by the Debian profile is not
+activated on Arch.
+
 The QEMU guest agent is automatically installed and enabled when Ansible
 reports a KVM/QEMU guest, including Proxmox. Other KVM/QEMU hypervisors can
 report the same facts; bare metal and other virtualization types are skipped.
