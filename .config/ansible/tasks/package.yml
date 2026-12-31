@@ -13,17 +13,28 @@
     dest: "/etc/apt/keyrings/{{ repo_key_name }}"
     mode: "0644"
 
-- name: Add apt repository
+# Manage the native deb822 format directly, including Debian 12's Ansible 2.14
+# (which predates the deb822_repository module).
+- name: Configure the signed deb822 apt repository
   become: true
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [arch={{ repo_arch }} 
-      signed-by=/etc/apt/keyrings/{{ repo_key_name }}]
-      {{ repo_url }}
-      {{ repo_distribution }}
-      {{ repo_component }}
-    filename: "{{ repo_name }}"
-    state: present
+  ansible.builtin.copy:
+    dest: "/etc/apt/sources.list.d/{{ repo_name }}.sources"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      Types: deb
+      URIs: {{ repo_url }}
+      Suites: {{ repo_distribution }}
+      Components: {{ repo_component }}
+      Architectures: {{ repo_arch.split(',') | join(' ') }}
+      Signed-By: /etc/apt/keyrings/{{ repo_key_name }}
+
+- name: Remove the legacy dotfiles-managed apt repository list
+  become: true
+  ansible.builtin.file:
+    path: "/etc/apt/sources.list.d/{{ repo_name }}.list"
+    state: absent
 
 - name: Install packages
   become: true

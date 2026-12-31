@@ -2,17 +2,17 @@
 - name: Require a regular desktop user and an x86-64 Arch system
   ansible.builtin.assert:
     that:
-      - ansible_user_uid | int != 0
-      - ansible_user_id is match('^[a-zA-Z_][a-zA-Z0-9_-]*$')
-      - ansible_architecture == 'x86_64'
-      - ansible_service_mgr == 'systemd'
+      - ansible_facts.user_uid | int != 0
+      - ansible_facts.user_id is match('^[a-zA-Z_][a-zA-Z0-9_-]*$')
+      - ansible_facts.architecture == 'x86_64'
+      - ansible_facts.service_mgr == 'systemd'
     fail_msg: Run yadm bootstrap as the intended desktop user, with existing sudo access.
 
 - name: Configure passwordless sudo for the bootstrapping user only
   become: true
   ansible.builtin.copy:
-    content: "{{ ansible_user_id }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
-    dest: "/etc/sudoers.d/99-dotfiles-{{ ansible_user_id }}"
+    content: "{{ ansible_facts.user_id }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/99-dotfiles-{{ ansible_facts.user_id }}"
     owner: root
     group: root
     mode: '0440'
@@ -32,8 +32,8 @@
 - name: Detect QEMU or KVM virtual machine guests using Ansible facts
   ansible.builtin.set_fact:
     arch_qemu_guest: >-
-      {{ ansible_virtualization_role == 'guest'
-         and ansible_virtualization_type in ['kvm', 'qemu'] }}
+      {{ ansible_facts.virtualization_role == 'guest'
+         and ansible_facts.virtualization_type in ['kvm', 'qemu'] }}
 
 - name: Install the automatic RDP render-device detector
   become: true
@@ -165,7 +165,7 @@
 - name: Configure the desktop user
   become: true
   ansible.builtin.user:
-    name: "{{ ansible_user_id }}"
+    name: "{{ ansible_facts.user_id }}"
     groups:
       - rdp-users
       - docker
@@ -188,7 +188,7 @@
 - name: Give the desktop user access to the GPU render node
   become: true
   ansible.builtin.user:
-    name: "{{ ansible_user_id }}"
+    name: "{{ ansible_facts.user_id }}"
     groups: render
     append: true
   when: arch_rdp_gpu.stdout | length > 0
@@ -208,12 +208,12 @@
 - name: Keep the user service manager running without an interactive login
   become: true
   ansible.builtin.command:
-    argv: [loginctl, enable-linger, "{{ ansible_user_id }}"]
-    creates: "/var/lib/systemd/linger/{{ ansible_user_id }}"
+    argv: [loginctl, enable-linger, "{{ ansible_facts.user_id }}"]
+    creates: "/var/lib/systemd/linger/{{ ansible_facts.user_id }}"
 
 - name: Wait for the user systemd bus
   ansible.builtin.wait_for:
-    path: "/run/user/{{ ansible_user_uid }}/bus"
+    path: "/run/user/{{ ansible_facts.user_uid }}/bus"
     timeout: 30
 
 - name: Enable hourly dotfiles synchronization even when logged out
@@ -224,8 +224,8 @@
     enabled: true
     state: started
   environment:
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid }}"
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_user_uid }}/bus"
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
 
 - name: Keep the VM booting to a text console
   become: true
@@ -248,7 +248,7 @@
 
 - name: Create desktop configuration directories
   ansible.builtin.file:
-    path: "{{ ansible_env.HOME }}/{{ item }}"
+    path: "{{ ansible_facts.env.HOME }}/{{ item }}"
     state: directory
     mode: '0755'
   loop:
@@ -259,7 +259,7 @@
 - name: Install the desktop configuration for the selected user
   ansible.builtin.copy:
     src: "../files/rdp/{{ item.src }}"
-    dest: "{{ ansible_env.HOME }}/{{ item.dest }}"
+    dest: "{{ ansible_facts.env.HOME }}/{{ item.dest }}"
     mode: "{{ item.mode }}"
   loop:
     - {src: xinitrc, dest: .xinitrc, mode: '0755'}
@@ -316,7 +316,7 @@
 - name: Configure the tint2 panel using the installed launcher
   ansible.builtin.template:
     src: ../files/rdp/tint2/tint2rc.j2
-    dest: "{{ ansible_env.HOME }}/.config/tint2/tint2rc"
+    dest: "{{ ansible_facts.env.HOME }}/.config/tint2/tint2rc"
     mode: '0644'
 
 - name: Install the scoped RDP session startup script
@@ -376,7 +376,7 @@
       - -days
       - '825'
       - -subj
-      - "/CN={{ ansible_hostname }}"
+      - "/CN={{ ansible_facts.hostname }}"
       - -keyout
       - /etc/xrdp/dotfiles-rdp.key
       - -out
