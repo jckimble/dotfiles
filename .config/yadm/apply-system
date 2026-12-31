@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The native container installer owns the user-only profile.
+if [[ "${CODESPACES:-}" == true || -e /.dockerenv || -e /run/.containerenv ]]; then
+    exit 0
+fi
+[[ -f "$HOME/.config/ansible/site.yml" ]] || exit 0
+state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+mkdir -p "$state"
+exec 9>"$state/provision.lock"
+flock -n 9 || exit 0
+# Only provision when system configuration changes, and retry a deferred run.
+revision=$(cd "$HOME" && yadm ls-tree HEAD .config/ansible .config/systemd/user .config/yadm/apply-system | sha256sum | cut -d' ' -f1)
+if [[ "${1:-}" != --force && -f "$state/provision.revision" && "$(cat "$state/provision.revision")" == "$revision" ]]; then
+    exit 0
+fi
+args=()
+if [[ $(id -u) != 0 ]] && ! sudo -n true 2>/dev/null; then
+    if [[ "${1:-}" == --force && -t 0 ]]; then
+        args+=(--ask-become-pass)
+    else
+        echo 'Dotfiles system provisioning deferred: run yadm bootstrap interactively to grant sudo access.'
+        exit 0
+    fi
+else
+    export ANSIBLE_BECOME_FLAGS='-H -n'
+fi
+command -v ansible-playbook >/dev/null || { echo 'Install Ansible before running yadm bootstrap.' >&2; exit 1; }
+ansible-playbook "$HOME/.config/ansible/site.yml" "${args[@]}"
+printf '%s\n' "$revision" >"$state/provision.revision"

@@ -8,13 +8,19 @@
       - input
     append: true
     shell: /usr/bin/zsh
-    
+
 - name: Install AVF Packages
   become: true
   ansible.builtin.apt:
     name:
       - alacritty
       - wofi
+      - podman
+      - podman-compose
+      - uidmap
+      - slirp4netns
+      - fuse-overlayfs
+      - python3-json5
     state: present
 
 - name: Install Google Chrome
@@ -29,3 +35,34 @@
     repo_component: main
     packages:
       - google-chrome-stable
+
+- name: Check whether a Docker installation already exists
+  ansible.builtin.service_facts:
+  when: ansible_facts.service_mgr == 'systemd'
+
+- name: Disable legacy Docker daemon and socket at boot without deleting data
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+  loop:
+    - docker.service
+    - docker.socket
+  when:
+    - ansible_facts.service_mgr == 'systemd'
+    - item in (ansible_facts.services | default({}))
+
+- name: Ensure rootless Podman has subordinate UID and GID ranges
+  become: true
+  ansible.builtin.script:
+    cmd: "../files/ensure-subids.py {{ ansible_facts.user_id }}"
+    executable: /usr/bin/python3
+  register: avf_subids
+  changed_when: "'Allocated subordinate' in avf_subids.stdout"
+
+- name: Configure VS Code Dev Containers to use rootless Podman
+  ansible.builtin.script:
+    cmd: ../files/configure-avf-code.py
+    executable: /usr/bin/python3
+  register: avf_code
+  changed_when: "'Updated VS Code Podman settings' in avf_code.stdout"

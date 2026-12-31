@@ -40,7 +40,7 @@ set encoding=utf8
 let base16colorspace=256
 set t_Co=256
 set background=dark
-colorscheme meta5
+silent! colorscheme meta5
 
 hi Normal ctermbg=NONE
 hi StatusLine ctermbg=NONE

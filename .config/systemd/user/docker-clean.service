@@ -1,5 +1,5 @@
 [Unit]
-Description=Aggressive Docker cleanup
+Description=Conservative Docker image and build cache cleanup
 
 [Service]
 Type=oneshot

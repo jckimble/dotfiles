@@ -4,6 +4,6 @@ set -euo pipefail
 [[ ${YADM_HOOK_EXIT:-0} == 0 ]] || exit 0
 "${YADM_HOOK_WORK:-$HOME}/.config/yadm/hide-readme"
 
-if [ -f ~/.config/ansible/site.yml ]; then
-  ansible-playbook ~/.config/ansible/site.yml
+if [[ -x "$HOME/.config/yadm/apply-system" ]]; then
+  "$HOME/.config/yadm/apply-system"
 fi

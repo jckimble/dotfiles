@@ -36,8 +36,13 @@ function funny(){
 export TERM=screen-256color
 export EDITOR=vim
 
-export CHROMIUM_FLAGS="--no-sandbox --ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
-export ELECTRON_OZONE_PLATFORM_HINT=wayland
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    export CHROMIUM_FLAGS="--ozone-platform=wayland --enable-features=WebUIDarkMode --force-dark-mode"
+    export ELECTRON_OZONE_PLATFORM_HINT=wayland
+    if [[ "$(uname -r)" == *android* && "$(id -un)" == droid ]]; then
+        export CHROMIUM_FLAGS="--no-sandbox $CHROMIUM_FLAGS"
+    fi
+fi
 
 
 if [ -d "$HOME/.local/bin" ]; then
@@ -49,5 +54,5 @@ if [ -f "$HOME/.env" ]; then
 fi
 
 case $- in *i*)
-  if [ -z "$TMUX" ]; then exec tmux; fi;;
+  if [ -z "$TMUX" ] && command -v tmux >/dev/null 2>&1; then exec tmux; fi;;
 esac

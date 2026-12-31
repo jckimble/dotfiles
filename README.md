@@ -1,6 +1,6 @@
 # Dotfiles
 
-This repository contains my personal dotfiles for an immutable workstation setup, including `yadm` + `Ansible` bootstrap configuration and devcontainer support for Chromebook and AVF environments.
+This repository contains my personal dotfiles for an immutable workstation setup, including `yadm` + `Ansible` bootstrap configuration and support for Chromebook, Android AVF, and devcontainers/Codespaces.
 
 ## What this repo does
 
@@ -45,7 +45,8 @@ This repository contains my personal dotfiles for an immutable workstation setup
   - Bootstraps workstation packages using Ansible.
   - Installs `git`, `zsh`, `tmux`, `vim`, `yadm`, `curl`, `wget`, `gh`, `code`, Docker packages, and more.
   - Configures unattended upgrades and APT daily timers.
-  - Adds the current user to the `docker` group.
+  - Installs Docker on the Chromebook and rootless Podman/Podman Compose on AVF.
+  - Detects container environments automatically and skips workstation provisioning.
 
 - `.config/yadm/bootstrap`
   - Runs the Ansible site playbook after clone.
@@ -53,8 +54,8 @@ This repository contains my personal dotfiles for an immutable workstation setup
 
 - `.config/systemd/user/`
   - `yadm-sync.timer` / `yadm-sync.service` keeps the dotfiles repo synced hourly.
-  - `git-clean.timer` / `git-clean.service` runs weekly Git cleanup.
-  - `docker-clean.timer` / `docker-clean.service` runs weekly Docker cleanup.
+  - `git-clean.timer` / `git-clean.service` archives inactive, fully pushed, clean Git repositories in `~/.local/state/dotfiles/git-quarantine`. Unpushed, dirty, ignored-file, tagged, stashed, or otherwise uncertain repositories are retained. Archived repositories can be restored or deleted manually.
+  - `docker-clean.timer` / `docker-clean.service` runs conservative weekly Docker cleanup only on the Chromebook; it preserves volumes, containers, tagged images and recent build cache.
 
 - `.local/bin/`
   - Includes helper scripts such as `git-clean` and `docker-clean` used by the user-level timers.
@@ -80,10 +81,14 @@ sudo apt install yadm ansible
 yadm clone https://github.com/jckimble/dotfiles.git --bootstrap
 ```
 
-After cloning, the bootstrap will execute Ansible and install the configured packages. If `vim` is present, it also syncs Vim plugins automatically.
+After cloning, bootstrap runs Ansible and synchronizes Vim plugins. AVF is detected from the Android kernel and droid user; it receives Weston app tooling, VS Code, Chrome, and rootless Podman instead of Docker. Existing Docker data is preserved and old Docker units are disabled at boot, not forcibly stopped. Log out and back in after initial provisioning. VS Code Dev Containers is configured for Podman and Podman Compose; actual container execution depends on the AVF kernel supporting user namespaces and container mounts. Check `podman info` and try `podman run --rm docker.io/library/alpine uname -a` before relying on the fallback.
+
+For Codespaces, select this repository under [GitHub Codespaces settings](https://github.com/settings/codespaces) and enable automatic dotfiles installation. The executable `install.sh` installs only shell, Git preferences, tmux and Vim configuration without sudo, package installation, desktop apps or system services. It preserves existing Git credentials and identity; each project's devcontainer provides its own tools. Changes apply to new Codespaces; rerun the installer to refresh an existing one.
+
+Hourly Yadm pulls apply Ansible only when managed system configuration changes. When passwordless sudo is unavailable, provisioning is deferred without prompting; run `yadm bootstrap` interactively to apply pending changes.
 
 ## Notes
 
 - The repo expects files and service definitions to be installed into the home directory via `yadm`.
 - If your environment uses Wayland, the `.zshrc` exports flags to help Chrome and VS Code run in a Wayland-compatible mode.
-- The `post_clone` hook rewrites `.config/weston.ini` for AVF-specific configuration. Bootstrap and the clone/pull hooks hide the repository's `README.md` using Git's skip-worktree flag without deleting unrelated personal files.
+- The `post_clone` hook restores `.config/weston.ini` only on AVF. Bootstrap and the clone/pull hooks hide the repository's `README.md` using Git's skip-worktree flag without deleting unrelated personal files.
