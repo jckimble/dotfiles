@@ -130,11 +130,41 @@ immediately. Unsaved application state is intentionally discarded. Apps
 deliberately started in another systemd service or pre-existing tmux
 server are not part of the desktop scope.
 
+The Jagex Launcher menu and panel entries first stop all running local
+Docker containers (with a 30-second graceful-stop timeout), then stop the
+Docker daemon, without deleting containers, images, or volumes. If Docker
+is already idle, it is not woken. The socket remains available for later
+development use; a Docker client still running in the background can wake
+it again, so close VS Code before gaming. The game runs as the normal user.
+Direct calls to the original `jagex-launcher` executable and URI callbacks
+are not intercepted. Container restart policies may apply when Docker
+starts again. A failed stop cancels the game launch and reports an error.
+The gaming launcher records the selected OpenGL renderer in
+`~/.local/state/dotfiles/jagex-gaming.log` and selects LLVMpipe only when
+software rendering was already requested. For RS3 on software rendering,
+try minimum graphics, 50% game rendering scale and a 30 FPS limit; leave
+the RDP desktop at 1920×1080. These in-game settings are intentionally
+not written by Ansible.
+
 Audio uses a private PipeWire/PulseAudio-compatible server and the XRDP
 audio module, all in the on-demand desktop scope. Clipboard is explicitly
 enabled in both directions; enable audio and clipboard redirection in the
 RDP client. Mesa software rendering is selected when no render node exists.
 The GTK, Openbox and xterm desktop appearance is dark.
+
+Chrome is the default HTTP/HTTPS and HTML handler, with VS Code registered
+for `vscode://` links and the Jagex launcher for any custom schemes it
+advertises. The `xdg-open` utility works inside the minimal desktop.
+
+Docker, Docker Compose and Buildx are installed for VS Code Dev Containers.
+The Docker socket is enabled, but the engine starts only when first used.
+The configured user is added to the `docker` group (root-equivalent access,
+consistent with the existing passwordless sudo policy). Log out fully and
+reconnect after the first installation to pick up the new group membership.
+Docker and its containers can remain running after the RDP session ends;
+stop the engine manually when not needed if you want to reclaim its RAM.
+The aggressive Docker cleanup timer used by the Debian profile is not
+activated on Arch.
 
 ### GPU acceleration (optional hardware, automatic guest configuration)
 

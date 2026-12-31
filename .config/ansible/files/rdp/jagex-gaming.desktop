@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Jagex Launcher
+Comment=Release Docker resources before launching RuneScape
+Exec=/usr/local/bin/dotfiles-jagex-launcher
+Icon=jagex-launcher
+Terminal=false
+Categories=Game;
